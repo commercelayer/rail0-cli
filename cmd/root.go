@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	charmlog "github.com/charmbracelet/log"
+	charmlog "charm.land/log/v2"
 	rail0 "github.com/commercelayer/rail0-go"
 	"github.com/rail0/cli/internal/selfupdate"
 	"github.com/rail0/cli/internal/token"
@@ -596,7 +596,7 @@ func checkBaseURL(cmd *cobra.Command) error {
 }
 
 // makeDebugLogger returns a rail0.Logger that routes HTTP traces through
-// charmbracelet/log, producing structured, coloured output on stderr.
+// charm.land/log/v2, producing structured, coloured output on stderr.
 func makeDebugLogger() rail0.Logger {
 	logger := charmlog.New(os.Stderr)
 	logger.SetLevel(charmlog.DebugLevel)

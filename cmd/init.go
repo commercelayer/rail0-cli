@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/rail0/cli/internal/config"
 	"github.com/spf13/cobra"
 )

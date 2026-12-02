@@ -6,8 +6,8 @@ toolchain go1.26.11
 
 require (
 	charm.land/lipgloss/v2 v2.1.1
-	github.com/charmbracelet/huh v1.0.0
-	github.com/charmbracelet/log v1.0.0
+	github.com/charmbracelet/huh v1.0.1
+	github.com/charmbracelet/log v1.0.1
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/commercelayer/rail0-go v1.12.0
 	github.com/ethereum/go-ethereum v1.17.10
@@ -26,10 +26,10 @@ require (
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/charmbracelet/bubbles v1.0.0 // indirect
-	github.com/charmbracelet/bubbletea v1.3.10 // indirect
+	github.com/charmbracelet/bubbles v1.0.1 // indirect
+	github.com/charmbracelet/bubbletea v1.3.11 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
-	github.com/charmbracelet/lipgloss v1.1.0 // indirect
+	github.com/charmbracelet/lipgloss v1.1.1 // indirect
 	github.com/charmbracelet/ultraviolet v0.0.0-20260811164956-006e29f97886 // indirect
 	github.com/charmbracelet/x/ansi v0.11.8 // indirect
 	github.com/charmbracelet/x/cellbuf v0.0.15 // indirect

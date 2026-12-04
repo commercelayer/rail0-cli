@@ -2,7 +2,67 @@
 
 Command-line interface for the [RAIL0](https://rail0.xyz) stablecoin payment protocol. Wraps the RAIL0 gateway's REST API and exposes every payment lifecycle step as a subcommand. Output is always JSON — syntax-highlighted on a terminal and plain (machine-readable) when piped or when `--json` is passed.
 
-**New here? [Your first payment](#your-first-payment) is a start-to-finish walkthrough** — install, save the buyer and merchant addresses, sign in, and settle one payment on a testnet. The rest of this file is reference material you can come back to.
+**New here? [Download and install](#download-and-install) the CLI, then follow [Your first payment](#your-first-payment)**, a start-to-finish walkthrough: install, save the buyer and merchant addresses, sign in, and settle one payment on a testnet. The rest of this file is reference material you can come back to.
+
+## Download and install
+
+Download the latest release for your platform. Each archive holds the `rail0` binary
+(`rail0.exe` on Windows), the shell completions, the man pages and the command reference.
+
+| Platform | Intel / AMD (`amd64`) | ARM (`arm64`) |
+|---|---|---|
+| macOS | [rail0_darwin_amd64.tar.gz](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_darwin_amd64.tar.gz) | [rail0_darwin_arm64.tar.gz](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_darwin_arm64.tar.gz) (Apple silicon) |
+| Linux | [rail0_linux_amd64.tar.gz](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_linux_amd64.tar.gz) | [rail0_linux_arm64.tar.gz](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_linux_arm64.tar.gz) |
+| Windows | [rail0_windows_amd64.zip](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_windows_amd64.zip) | [rail0_windows_arm64.zip](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_windows_arm64.zip) |
+
+SHA-256 of every archive: [checksums.txt](https://github.com/commercelayer/rail0-cli/releases/latest/download/checksums.txt). Older versions are on the
+[releases page](https://github.com/commercelayer/rail0-cli/releases).
+
+### macOS and Linux
+
+The install script picks the right archive, verifies its checksum and installs `rail0`
+and the short alias `r0` into `~/.local/bin` (no `sudo`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/commercelayer/rail0-cli/main/install.sh | sh
+```
+
+If it says `~/.local/bin` is not on your `PATH`, add it (zsh shown):
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+```
+
+Or install a downloaded archive by hand:
+
+```sh
+shasum -a 256 -c checksums.txt --ignore-missing     # Linux: sha256sum -c checksums.txt --ignore-missing
+tar -xzf rail0_*.tar.gz rail0
+mkdir -p ~/.local/bin && mv rail0 ~/.local/bin/ && ln -sf rail0 ~/.local/bin/r0
+xattr -d com.apple.quarantine ~/.local/bin/rail0     # macOS only, after a browser download
+```
+
+### Windows
+
+1. Download the `.zip` above (`amd64` on most PCs, `arm64` on ARM laptops such as
+   Snapdragon; **Settings › System › About › System type** says which).
+2. Extract it into a folder of your own, for example `%LOCALAPPDATA%\Programs\rail0`.
+3. Add that folder to your user `Path` (**Settings › System › About › Advanced system
+   settings › Environment Variables › Path › Edit › New**) and open a new terminal.
+
+A PowerShell snippet that downloads, verifies and installs it in one go is in
+[INSTALL.md](INSTALL.md#powershell).
+
+### Then
+
+```sh
+rail0 version    # check the install
+rail0 init       # guided setup
+rail0 update     # later: update in place
+```
+
+Step-by-step instructions, containers, updating and uninstalling are in
+[INSTALL.md](INSTALL.md); all install options are under [Installation](#installation).
 
 ---
 
@@ -29,8 +89,9 @@ rotate is reported rather than silently honoured. Keys are scoped to the payment
 
 ## Contents
 
+- [Download and install](#download-and-install) — direct links for every platform
 - [Requirements](#requirements)
-- [Installation](#installation) — **[step by step for macOS, Linux and Windows](INSTALL.md)** · [Homebrew](#homebrew-macos-and-linux--recommended) · [install script](#install-script-macos-and-linux) · [manual download](#manual-download-any-platform-windows-included) · [from source](#build-from-source-contributors) · [`rail0 update`](#updating-rail0-update) · [`rail0 init`](#guided-setup-rail0-init)
+- [Installation](#installation) — **[step by step for macOS, Linux and Windows](INSTALL.md)** · [install script](#install-script-macos-and-linux) · [manual download](#manual-download-any-platform-windows-included) · [from source](#build-from-source-contributors) · [`rail0 update`](#updating-rail0-update) · [`rail0 init`](#guided-setup-rail0-init)
 - [**Your first payment**](#your-first-payment) — the guided path
 - [Shell completion](#shell-completion)
 - [Configuration](#configuration) — [defaults](#persisted-defaults-config) · [`--chain`](#chains---chain-slugid) · [address book](#address-book-aliases) · [signing keys](#signing-keys-os-keychain) · [new wallet](#new-wallet-keys-generate) · [`balance`](#on-chain-balance-balance)
@@ -52,24 +113,13 @@ rotate is reported rather than silently honoured. Keys are scoped to the payment
 
 ## Installation
 
-Four ways to install a release, all the same static binary with nothing else to set
+Three ways to install, all the same static binary with nothing else to set
 up. Every release (see [Releasing](#releasing)) publishes it for macOS, Linux and
 Windows, each on amd64 and arm64.
 
 **Step-by-step instructions for each platform** — the install script, a manual download,
 PowerShell on Windows, macOS's quarantine flag, containers, updating and uninstalling —
 are in **[INSTALL.md](INSTALL.md)**. A summary follows.
-
-### Homebrew (macOS and Linux) — recommended
-
-```sh
-brew install commercelayer/tap/rail0
-```
-
-Installs `rail0`, the short alias `r0`, the shell completions and the man page
-(`man rail0`). Upgrade with `brew upgrade rail0`. A Homebrew install never replaces
-itself: `rail0 update` and the daily check point you to `brew upgrade` instead, so
-Homebrew keeps track of the installed version.
 
 ### Install script (macOS and Linux)
 
@@ -177,11 +227,6 @@ stderr is not a terminal, or with `RAIL0_NO_UPDATE_CHECK=1`.
 It is skipped for local builds (`dev` or a `git describe` version), and a failed lookup
 is silent. The last check time lives in the user cache directory, next to the session
 tokens (`update-check.json`).
-
-Installed with **Homebrew**, rail0 does neither: the check and `rail0 update` tell you
-to run `brew upgrade rail0`. Replacing the file behind Homebrew's back would leave it
-believing the old version is installed, and the next `brew upgrade` would put that
-version back.
 
 ### Guided setup (`rail0 init`)
 
@@ -2715,18 +2760,6 @@ One-time settings (repository admins):
 - branch protection on `main`: required `ci` check, "Include administrators";
 - the Slack channel: `release.yml` posts through the `PIPELINE_SLACK_CHANNEL_WEBHOOK_URL`
   secret, named in one place (the `announce` job).
-
-### Homebrew formula
-
-`packaging/homebrew/rail0.rb` is the homebrew-core formula (`brew install rail0`, no
-tap): built from source with the Go toolchain, stamped
-`selfupdate.Packager=Homebrew` so the binary never replaces itself or checks for
-updates, with the `r0` alias, shell completions, the man pages and a `test do` block.
-It is submitted to Homebrew/homebrew-core once the repository meets Homebrew's
-notability bar; Homebrew's bots then bump it on each release. `bin/brew-formula-test`
-builds it from the working tree in a throwaway local tap and runs `brew install
---build-from-source`, `brew test`, `brew audit --strict` and `brew style` (needs
-Homebrew; commit first, it archives `HEAD`).
 
 ## License
 

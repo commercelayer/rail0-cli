@@ -32,17 +32,10 @@ download verifies. The r0 alias follows, since it is a link to the same file.
 If rail0 lives in a directory you cannot write to (e.g. /usr/local/bin, where
 'make install' puts it), run it with sudo.
 
-Installed with Homebrew, rail0 never replaces itself: it tells you to run
-'brew upgrade rail0', so Homebrew keeps track of the installed version.
-
 Interactive sessions also check for a new release once a day and offer to install
 it. The check never runs in CI, with --json or --quiet (or a stored 'output' default
 of json or quiet, unless another output flag is passed), when stdin or stderr is not
-a terminal, or with RAIL0_NO_UPDATE_CHECK=1.
-
-Installed with Homebrew, rail0 never replaces itself: this command reports the new
-release and says to run 'brew upgrade rail0'. A build from the homebrew-core formula
-also skips the daily check, since Homebrew owns its updates.`,
+a terminal, or with RAIL0_NO_UPDATE_CHECK=1.`,
 	Example: `  rail0 update           # install the latest release
   rail0 update --check   # only report whether one is available`,
 	Args: cobra.NoArgs,
@@ -69,12 +62,8 @@ also skips the daily check, since Homebrew owns its updates.`,
 			return printLine(fmt.Sprintf("rail0 %s is the latest version", version),
 				map[string]any{"installed": version, "latest": rel.Version, "update_available": false})
 		}
-		// Installed by a package manager: the upgrade goes through it, never around it
-		// (see selfupdate.ManagedBy). Not an error — there is a newer release, and this is
-		// how to get it.
-		manager := installedBy()
-		if updateCheckOnly || manager != "" {
-			upgrade := selfupdate.UpgradeCommand(manager)
+		if updateCheckOnly {
+			const upgrade = "rail0 update"
 			return printLine(fmt.Sprintf("rail0 %s is available (installed: %s). Run '%s' to install it.", rel.Version, version, upgrade),
 				map[string]any{"installed": version, "latest": rel.Version, "update_available": true, "upgrade_command": upgrade})
 		}
@@ -89,17 +78,6 @@ also skips the daily check, since Homebrew owns its updates.`,
 func init() {
 	updateCmd.Flags().BoolVar(&updateCheckOnly, "check", false, "Only report whether a newer release is available")
 	rootCmd.AddCommand(updateCmd)
-}
-
-// installedBy is the package manager that owns the running binary, or "" (see
-// selfupdate.ManagedBy). An unresolvable path counts as unmanaged: the install step then
-// reports the real error.
-func installedBy() string {
-	exe, err := selfupdate.Executable()
-	if err != nil {
-		return ""
-	}
-	return selfupdate.ManagedBy(exe)
 }
 
 // installRelease downloads rel and swaps it in place of the running binary, drawing a
@@ -166,12 +144,8 @@ func updateCheckSkippedFor(cmd *cobra.Command) bool {
 //   - the lookup has a short timeout, and ANY failure — offline, rate-limited, no
 //     release yet — is silent and simply waits for the next day's check;
 //   - a failed install warns and lets the command carry on.
-//
-// A build stamped by its package manager (selfupdate.Packager, e.g. the homebrew-core
-// formula) never checks: updates are the package manager's job, and a packaged binary
-// must not contact GitHub on its own. `rail0 update` still answers when asked.
 func maybeOfferUpdate(cmd *cobra.Command) {
-	if selfupdate.Packager != "" || updateCheckSkippedFor(cmd) || !updateCheckWanted() {
+	if updateCheckSkippedFor(cmd) || !updateCheckWanted() {
 		return
 	}
 	now := time.Now()
@@ -190,12 +164,6 @@ func maybeOfferUpdate(cmd *cobra.Command) {
 		return
 	}
 
-	// A package-managed install is told how to upgrade, not offered an in-place swap.
-	if manager := installedBy(); manager != "" {
-		fmt.Fprintf(os.Stderr, "A new rail0 release is available: %s → %s. Run '%s' to install it.\n\n",
-			version, rel.Version, selfupdate.UpgradeCommand(manager))
-		return
-	}
 	if !promptYes(os.Stdin, os.Stderr, fmt.Sprintf("A new rail0 release is available: %s → %s. Update now?", version, rel.Version)) {
 		fmt.Fprintln(os.Stderr, "Skipped. Run 'rail0 update' whenever you want it.")
 		return

@@ -66,6 +66,25 @@ archives:
         dst: man/man1
       - src: docs/cli/*
         dst: docs
+  # The same archives again under a name without the version, e.g.
+  # rail0_darwin_arm64.tar.gz, so the README can link
+  # releases/latest/download/<name> and the link never goes stale. install.sh,
+  # `rail0 update` and the Homebrew cask keep using the versioned "rail0" archives above.
+  - id: rail0-latest
+    name_template: "rail0_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - src: .release/completions/*
+        dst: completions
+      - src: docs/man/*
+        dst: man/man1
+      - src: docs/cli/*
+        dst: docs
 
 checksum:
   name_template: "checksums.txt"

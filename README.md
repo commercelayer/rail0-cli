@@ -2,7 +2,67 @@
 
 Command-line interface for the [RAIL0](https://rail0.xyz) stablecoin payment protocol. Wraps the RAIL0 gateway's REST API and exposes every payment lifecycle step as a subcommand. Output is always JSON — syntax-highlighted on a terminal and plain (machine-readable) when piped or when `--json` is passed.
 
-**New here? [Your first payment](#your-first-payment) is a start-to-finish walkthrough** — install, save the buyer and merchant addresses, sign in, and settle one payment on a testnet. The rest of this file is reference material you can come back to.
+**New here? [Download and install](#download-and-install) the CLI, then follow [Your first payment](#your-first-payment)**, a start-to-finish walkthrough: install, save the buyer and merchant addresses, sign in, and settle one payment on a testnet. The rest of this file is reference material you can come back to.
+
+## Download and install
+
+Download the latest release for your platform. Each archive holds the `rail0` binary
+(`rail0.exe` on Windows), the shell completions, the man pages and the command reference.
+
+| Platform | Intel / AMD (`amd64`) | ARM (`arm64`) |
+|---|---|---|
+| macOS | [rail0_darwin_amd64.tar.gz](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_darwin_amd64.tar.gz) | [rail0_darwin_arm64.tar.gz](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_darwin_arm64.tar.gz) (Apple silicon) |
+| Linux | [rail0_linux_amd64.tar.gz](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_linux_amd64.tar.gz) | [rail0_linux_arm64.tar.gz](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_linux_arm64.tar.gz) |
+| Windows | [rail0_windows_amd64.zip](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_windows_amd64.zip) | [rail0_windows_arm64.zip](https://github.com/commercelayer/rail0-cli/releases/latest/download/rail0_windows_arm64.zip) |
+
+SHA-256 of every archive: [checksums.txt](https://github.com/commercelayer/rail0-cli/releases/latest/download/checksums.txt). Older versions are on the
+[releases page](https://github.com/commercelayer/rail0-cli/releases).
+
+### macOS and Linux
+
+The install script picks the right archive, verifies its checksum and installs `rail0`
+and the short alias `r0` into `~/.local/bin` (no `sudo`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/commercelayer/rail0-cli/main/install.sh | sh
+```
+
+If it says `~/.local/bin` is not on your `PATH`, add it (zsh shown):
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+```
+
+Or install a downloaded archive by hand:
+
+```sh
+shasum -a 256 -c checksums.txt --ignore-missing     # Linux: sha256sum -c checksums.txt --ignore-missing
+tar -xzf rail0_*.tar.gz rail0
+mkdir -p ~/.local/bin && mv rail0 ~/.local/bin/ && ln -sf rail0 ~/.local/bin/r0
+xattr -d com.apple.quarantine ~/.local/bin/rail0     # macOS only, after a browser download
+```
+
+### Windows
+
+1. Download the `.zip` above (`amd64` on most PCs, `arm64` on ARM laptops such as
+   Snapdragon; **Settings › System › About › System type** says which).
+2. Extract it into a folder of your own, for example `%LOCALAPPDATA%\Programs\rail0`.
+3. Add that folder to your user `Path` (**Settings › System › About › Advanced system
+   settings › Environment Variables › Path › Edit › New**) and open a new terminal.
+
+A PowerShell snippet that downloads, verifies and installs it in one go is in
+[INSTALL.md](INSTALL.md#powershell).
+
+### Then
+
+```sh
+rail0 version    # check the install
+rail0 init       # guided setup
+rail0 update     # later: update in place
+```
+
+Step-by-step instructions, containers, updating and uninstalling are in
+[INSTALL.md](INSTALL.md); all install options are under [Installation](#installation).
 
 ---
 
@@ -29,6 +89,7 @@ rotate is reported rather than silently honoured. Keys are scoped to the payment
 
 ## Contents
 
+- [Download and install](#download-and-install) — direct links for every platform
 - [Requirements](#requirements)
 - [Installation](#installation) — **[step by step for macOS, Linux and Windows](INSTALL.md)** · [Homebrew](#homebrew-macos-and-linux--recommended) · [install script](#install-script-macos-and-linux) · [manual download](#manual-download-any-platform-windows-included) · [from source](#build-from-source-contributors) · [`rail0 update`](#updating-rail0-update) · [`rail0 init`](#guided-setup-rail0-init)
 - [**Your first payment**](#your-first-payment) — the guided path

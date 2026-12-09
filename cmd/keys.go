@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/rail0/cli/internal/ui"
 	"github.com/spf13/cobra"
 	"github.com/zalando/go-keyring"

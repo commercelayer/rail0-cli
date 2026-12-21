@@ -1,0 +1,84 @@
+.nh
+.TH "RAIL0" "1" "Aug 2026" "rail0 CLI" ""
+
+.SH NAME
+rail0-auth-revoke - Revoke a token you hold elsewhere (a script, a backend, another machine)
+
+
+.SH SYNOPSIS
+\fBrail0 auth revoke [flags]\fP
+
+
+.SH DESCRIPTION
+Revoke a JWT that is NOT this machine's session: one kept by a script, a
+backend, another machine, or found in a log. The equivalent of Commerce Layer's
+token revocation (RFC 7009): the token itself is the proof, so no session or key
+is needed.
+
+.PP
+\&'auth logout' cannot reach such a token: it revokes the one stored here.
+\&'auth revoke-all' reaches every session of an address but needs its key. This
+revokes exactly the token you give it. The effect is a logout with that token:
+the gateway refuses it from then on, and a write-mode token also ends the session
+it was minted from.
+
+.PP
+The token is never taken as an argument, so it stays out of the shell history
+and the process list. It is read from a hidden prompt, or from --token-file
+(a path, or - for stdin).
+
+.PP
+The gateway answers the same for an expired, malformed, foreign or already
+revoked token, so the command succeeds then too: there was nothing to revoke.
+It fails only when the gateway could not record the revocation
+(token_store_unavailable): the token is then STILL valid, so retry.
+
+.PP
+If the token is this machine's session (or its write-mode token) for the current
+gateway, the local copy is removed as well.
+
+
+.SH OPTIONS
+\fB-h\fP, \fB--help\fP[=false]
+	help for revoke
+
+.PP
+\fB--token-file\fP=""
+	Read the token to revoke from this file (- for stdin) instead of a hidden prompt
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--agent\fP[=false]
+	Agent mode: one JSON envelope on stdout, JSON events on stderr, no prompts (env: RAIL0_AGENT=1)
+
+.PP
+\fB--base-url\fP=""
+	RAIL0 gateway base URL (env: RAIL0_BASE_URL)
+
+.PP
+\fB--debug\fP[=false]
+	Print HTTP request/response details to stderr
+
+.PP
+\fB--json\fP[=false]
+	Force plain (uncolored) JSON output (useful in scripts)
+
+.PP
+\fB--pretty\fP[=false]
+	Use the key-value/table view instead of JSON (terminal only)
+
+.PP
+\fB-q\fP, \fB--quiet\fP[=false]
+	Print only the result's id/hash, one per line (useful in scripts)
+
+
+.SH EXAMPLE
+.EX
+  rail0 auth revoke
+  rail0 auth revoke --token-file ./leaked.jwt
+  pbpaste | rail0 auth revoke --token-file -
+.EE
+
+
+.SH SEE ALSO
+\fBrail0-auth(1)\fP

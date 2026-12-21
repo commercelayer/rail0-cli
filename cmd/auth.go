@@ -1,11 +1,16 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/url"
+	"os"
 	"strings"
 
+	"charm.land/huh/v2"
 	rail0 "github.com/commercelayer/rail0-go"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/rail0/cli/internal/token"
@@ -35,7 +40,8 @@ written to the config file. 'auth status' prints who you are and when it
 expires; 'rail0 token' prints the token itself.`,
 	Example: `  rail0 auth login -p @merchant-key
   rail0 auth status
-  rail0 auth logout`,
+  rail0 auth logout
+  rail0 auth revoke --token-file ./leaked.jwt`,
 }
 
 // ── auth login ────────────────────────────────────────────────────────────────
@@ -419,6 +425,125 @@ func dropRevokedLocalSession(baseURL, address string) string {
 	return "removed"
 }
 
+// ── auth revoke ───────────────────────────────────────────────────────────────
+
+var revokeTokenFile string
+
+var authRevokeCmd = &cobra.Command{
+	Use:   "revoke",
+	Short: "Revoke a token you hold elsewhere (a script, a backend, another machine)",
+	Long: `Revoke a JWT that is NOT this machine's session: one kept by a script, a
+backend, another machine, or found in a log. The equivalent of Commerce Layer's
+token revocation (RFC 7009): the token itself is the proof, so no session or key
+is needed.
+
+'auth logout' cannot reach such a token: it revokes the one stored here.
+'auth revoke-all' reaches every session of an address but needs its key. This
+revokes exactly the token you give it. The effect is a logout with that token:
+the gateway refuses it from then on, and a write-mode token also ends the session
+it was minted from.
+
+The token is never taken as an argument, so it stays out of the shell history
+and the process list. It is read from a hidden prompt, or from --token-file
+(a path, or - for stdin).
+
+The gateway answers the same for an expired, malformed, foreign or already
+revoked token, so the command succeeds then too: there was nothing to revoke.
+It fails only when the gateway could not record the revocation
+(token_store_unavailable): the token is then STILL valid, so retry.
+
+If the token is this machine's session (or its write-mode token) for the current
+gateway, the local copy is removed as well.`,
+	Example: `  rail0 auth revoke
+  rail0 auth revoke --token-file ./leaked.jwt
+  pbpaste | rail0 auth revoke --token-file -`,
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		jwt, err := readTokenToRevoke(revokeTokenFile)
+		if err != nil {
+			return err
+		}
+		baseURL := resolveBaseURL()
+		client := newClient()
+		return ui.RunAPI(func() (any, error) {
+			if err := client.Auth.Revoke(context.Background(), jwt); err != nil {
+				return nil, err
+			}
+			return map[string]any{
+				"base_url":      baseURL,
+				"revoked":       true,
+				"local_session": dropLocalCopyOf(baseURL, jwt),
+			}, nil
+		})
+	},
+}
+
+// readTokenToRevoke gets the JWT for 'auth revoke' without it ever being a
+// process argument: from --token-file (a path, or "-" for stdin) or, with no
+// flag, from a hidden prompt — or one line of a piped stdin. Agent mode never
+// reads an unannounced stdin (a harness leaves it open and silent, and the read
+// would hang), so there the flag is required.
+func readTokenToRevoke(file string) (string, error) {
+	var raw string
+	switch {
+	case file == "-":
+		b, err := io.ReadAll(io.LimitReader(os.Stdin, 64<<10))
+		if err != nil {
+			return "", fmt.Errorf("read token from stdin: %w", err)
+		}
+		raw = string(b)
+	case file != "":
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return "", usageWrap(err, "cannot read --token-file: %v", err)
+		}
+		raw = string(b)
+	case agentMode():
+		return "", usagef("no token to revoke: pass --token-file <path> (or - for stdin)")
+	case interactive():
+		var v string
+		err := huh.NewInput().Title("Token to revoke (hidden)").EchoMode(huh.EchoModePassword).Value(&v).Run()
+		if errors.Is(err, huh.ErrUserAborted) {
+			return "", ErrAborted
+		}
+		if err != nil {
+			return "", err
+		}
+		raw = v
+	default:
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return "", usagef("no token to revoke: pipe it in or pass --token-file <path>")
+		}
+		raw = line
+	}
+	jwt := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "Bearer "))
+	if jwt == "" {
+		return "", usagef("no token to revoke: the input was empty")
+	}
+	return jwt, nil
+}
+
+// dropLocalCopyOf removes this machine's stored session for baseURL when the
+// revoked token IS that session or its write-mode token — a revoked write-mode
+// token takes its session down with it on the gateway, and a revoked session
+// leaves a write-mode token with nothing behind it — so the next command signs in
+// instead of collecting a 401. Any other token leaves the local session alone.
+// Returns "removed", "kept" or "none", for the result.
+func dropLocalCopyOf(baseURL, jwt string) string {
+	stored := token.Load(baseURL)
+	writeMode := token.LoadWriteMode(baseURL)
+	if stored == "" && writeMode == "" {
+		return "none"
+	}
+	if jwt != stored && jwt != writeMode {
+		return "kept"
+	}
+	_ = token.DeleteWriteMode(baseURL)
+	_ = token.Delete(baseURL)
+	return "removed"
+}
+
 // ── init ──────────────────────────────────────────────────────────────────────
 
 func init() {
@@ -435,7 +560,10 @@ func init() {
 	_ = authRevokeAllCmd.Flags().MarkHidden("pk")
 	addYesFlag(authRevokeAllCmd)
 
-	authCmd.AddCommand(authLoginCmd, authStatusCmd, authLogoutCmd, authRevokeAllCmd)
+	authRevokeCmd.Flags().StringVar(&revokeTokenFile, "token-file", "",
+		"Read the token to revoke from this file (- for stdin) instead of a hidden prompt")
+
+	authCmd.AddCommand(authLoginCmd, authStatusCmd, authLogoutCmd, authRevokeCmd, authRevokeAllCmd)
 }
 
 // notLoggedIn is the answer of a command that reports the session when there is none:

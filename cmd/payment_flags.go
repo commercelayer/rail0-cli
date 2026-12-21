@@ -610,16 +610,18 @@ type acceptedMethod struct {
 	chainID int
 }
 
-// acceptedMethods flattens the discovered payee wallets to the distinct active
-// (symbol, chain) pairs the merchant accepts, narrowed to a token symbol and/or
-// chain id when the buyer already supplied one ("" / 0 = no filter). Order
-// follows first appearance so the resulting picker is stable. Pure (no I/O) so
-// it's unit-testable.
-func acceptedMethods(wallets []rail0.WalletWithTokens, token string, chainID int) []acceptedMethod {
+// acceptedMethods reduces the discovered payee wallets' token holdings to the
+// distinct active (symbol, chain) pairs the merchant accepts, narrowed to a token
+// symbol and/or chain id when the buyer already supplied one ("" / 0 = no
+// filter). Order follows first appearance so the resulting picker is stable.
+// Pure (no I/O) so it's unit-testable. It takes the holdings, one slice per
+// wallet, rather than the wallets: GET /payment_methods's wallet type changes
+// (the public PaymentMethodWallet carries no id), its holdings do not.
+func acceptedMethods(holdings [][]rail0.WalletTokenHolding, token string, chainID int) []acceptedMethod {
 	var out []acceptedMethod
 	seen := map[string]bool{}
-	for _, w := range wallets {
-		for _, h := range w.Tokens {
+	for _, tokens := range holdings {
+		for _, h := range tokens {
 			if !h.Active || h.Token.Symbol == "" || h.Token.ChainID == 0 {
 				continue
 			}
@@ -656,7 +658,11 @@ func (f *createPaymentFlags) proposeFromPaymentMethods() {
 	if err != nil {
 		return
 	}
-	methods := acceptedMethods(wallets, f.token, f.chainID)
+	holdings := make([][]rail0.WalletTokenHolding, 0, len(wallets))
+	for _, w := range wallets {
+		holdings = append(holdings, w.Tokens)
+	}
+	methods := acceptedMethods(holdings, f.token, f.chainID)
 	if len(methods) == 0 {
 		return
 	}

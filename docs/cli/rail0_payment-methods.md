@@ -5,7 +5,8 @@ Discover a merchant's accepted wallets/tokens (public, no login)
 ### Synopsis
 
 List a merchant's active payment methods: its active wallets, each with the
-active tokens (and chains) it accepts.
+active tokens (and chains) it accepts. Each wallet shows its address, label,
+active flag and tokens — no wallet id: a payment names its payee by address.
 
 Public — no login required. Identify the merchant with exactly one of --account
 (all its active wallets) or --address (just that one wallet; accepts an @alias).

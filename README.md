@@ -1256,7 +1256,7 @@ rail0 payments create --to @treasury -t USDC -a 10.50 -c 84532 -p @buyer-key
 
 ### Payment methods
 
-`payment-methods` is the **public**, buyer-facing counterpart to `wallets`: it discovers which wallets and tokens a merchant accepts, **without a login**. Where `wallets` lists your own account (behind SIWE), this identifies **another** merchant by exactly one of `--account` (all its active wallets) or `--address` (just that one wallet). It returns the merchant's active wallets, each with the active tokens (and chains) it accepts — the values a payer needs to build a `payments create`.
+`payment-methods` is the **public**, buyer-facing counterpart to `wallets`: it discovers which wallets and tokens a merchant accepts, **without a login**. Where `wallets` lists your own account (behind SIWE), this identifies **another** merchant by exactly one of `--account` (all its active wallets) or `--address` (just that one wallet). It returns the merchant's active wallets — `address`, `label`, `active` and `tokens`, with no wallet id (a payment names its payee by address) — each with the active tokens (and chains) it accepts: the values a payer needs to build a `payments create`.
 
 ```sh
 rail0 payment-methods --account 019e748b-…       # all the merchant's active wallets
@@ -1893,7 +1893,7 @@ and need your explicit consent: a y/N prompt (default **no**) on a terminal, or 
 
 #### Minimum
 
-`--min-amount` is the venue's minimum deposit. A venue may ignore a deposit below it, and that deposit can be lost for good — so payouts below it are refused (`payout_below_minimum`) and the proof is raised to it. Raising it above the destination's latest proof takes the verification away: the destination needs a new proof.
+`--min-amount` is the venue's minimum deposit. A venue may ignore a deposit below it, and that deposit can be lost for good — so payouts below it are refused (`payout_below_minimum`) and the proof is raised to it. Because the proof is raised to it, the gateway caps it at **100 units of the token** (`--min-amount 100.00` for USDC) on `add` and `update`; above that it answers `422 minimum_too_high`. Raising it above the destination's latest proof takes the verification away: the destination needs a new proof.
 
 The minimum is **required**, and stated explicitly: `destinations add` takes `--min-amount <decimal>` (the figure — never negative; `0` is an ordinary figure) **or** `--no-minimum` when the venue has none (sent as `no_minimum: true`, never as a `0`). Passing neither prompts for it on a terminal — an empty answer is not accepted, type `none` if the venue has none — and is a usage error (`minimum_required`) without one or with `--agent`, before any request; passing both is a usage error (`minimum_conflict`). On `update`, `--min-amount ""` is refused locally: `--no-minimum` states the venue has none (and removes a figure), `--min-amount <decimal>` sets a figure (and clears `--no-minimum`); like any change of the minimum, either asks for the details confirmation. Destinations show it in their `minimum` field: the figure, `none` (the merchant stated the venue has none), or `not set` — a destination registered before the minimum was asked; state it with `update`:
 

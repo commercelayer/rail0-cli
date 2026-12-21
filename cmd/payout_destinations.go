@@ -54,8 +54,8 @@ Its lifecycle:
 
 Minimum: a venue may silently ignore a deposit below its minimum, and that deposit
 can be lost for good. Every destination states it: --min-amount with the venue's
-minimum, or --no-minimum when the venue has none. Payouts below it are refused, and
-the proof is raised to it. Changing the minimum asks for the details confirmation
+minimum (at most 100 units of the token), or --no-minimum when the venue has none.
+Payouts below it are refused, and the proof is raised to it. Changing the minimum asks for the details confirmation
 again, and raising it above the latest proof takes the verification away (the
 destination needs a new proof). A destination registered before the minimum was
 asked shows it as "not set" (the "minimum" field of list and get): state it with
@@ -184,8 +184,9 @@ accept it for you.
 --token is a symbol (USDC) resolved on --chain, or the token's 0x address;
 --chain and --token fall back to the configured defaults ('rail0 config').
 --min-amount is a decimal in token units (10.00), never negative, converted with
-the token's decimals. --wallet defaults to the wallet you are
-signed in with, and must be it.
+the token's decimals, and at most 100 units of the token (the gateway's ceiling for
+a venue minimum, which keeps the proof small; above it, 422 minimum_too_high).
+--wallet defaults to the wallet you are signed in with, and must be it.
 
 The destination is born "unverified". Next: send the proof with
 'rail0 payouts send --destination <id> --proof', and once the venue shows it
@@ -193,7 +194,8 @@ credited, 'rail0 payouts destinations confirm <id>'.
 
 Refused (422): the zero address, the wallet itself, a contract the gateway knows on
 that chain, no label (label_required), no minimum stated (minimum_required), both
-a figure and --no-minimum (minimum_conflict), or no confirmation; 409 when the
+a figure and --no-minimum (minimum_conflict), a minimum above 100 units of the
+token (minimum_too_high), or no confirmation; 409 when the
 wallet already has a destination for this token and chain
 (payout_destination_exists), or another destination of the account already has
 the label (payout_destination_label_taken).`,
@@ -392,7 +394,8 @@ request); it must stay unique in the account, ignoring case (409
 payout_destination_label_taken when another destination already has it).
 
 --min-amount is a decimal in token units, converted with the destination token's
-decimals. The minimum cannot be blanked: --min-amount "" is refused — to state that the venue has
+decimals, and at most 100 units of the token (above it, 422 minimum_too_high).
+The minimum cannot be blanked: --min-amount "" is refused — to state that the venue has
 no minimum, pass --no-minimum. --min-amount and --no-minimum exclude each other. A
 destination registered before the minimum was asked shows it as "not set": state it
 here.

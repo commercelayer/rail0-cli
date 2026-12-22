@@ -189,6 +189,21 @@ var eventCallbackColumns = []ui.Column{
 	{Header: "error", Field: "error_reason", Max: 40},
 }
 
+// eventColumns is the event feed. The id comes first: it is what --after takes.
+var eventColumns = []ui.Column{
+	{Field: "id"},
+	{Field: "topic"},
+	{Header: "emitted", Value: shortTimeOf("emitted_at")},
+	{Header: "about", Value: func(row map[string]any) string {
+		for _, key := range []string{"payment", "payout", "payout_destination"} {
+			if subject, ok := row[key].(map[string]any); ok {
+				return str(subject, "id")
+			}
+		}
+		return ""
+	}},
+}
+
 var chainColumns = []ui.Column{
 	{Field: "slug"},
 	{Field: "name"},

@@ -49,6 +49,7 @@ Use 'rail0 <command> --help' for detailed usage of any command.
 * [rail0 chains](rail0_chains.md)	 - List supported blockchains (the slugs and chain IDs --chain takes)
 * [rail0 config](rail0_config.md)	 - Manage persisted CLI defaults (base-url, chain, token, output, http-timeout)
 * [rail0 disputes](rail0_disputes.md)	 - List every dispute on your payments (requires login)
+* [rail0 events](rail0_events.md)	 - Read the account's events: what the webhooks announce, as a list to poll
 * [rail0 health](rail0_health.md)	 - Report gateway health (liveness/readiness)
 * [rail0 init](rail0_init.md)	 - Guided first-run setup: gateway, key, sign-in
 * [rail0 keys](rail0_keys.md)	 - Generate signing keys locally and manage them in the OS keychain

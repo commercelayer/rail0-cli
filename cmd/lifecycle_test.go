@@ -34,6 +34,7 @@ type lifecycleGateway struct {
 	prepare  map[string][]any // op → successive prepare responses
 	requests []string         // "METHOD path"
 	headers  []http.Header
+	bodies   []map[string]any
 }
 
 func (g *lifecycleGateway) sent(methodPath string) int {
@@ -75,8 +76,10 @@ func newLifecycleGateway(t *testing.T) *lifecycleGateway {
 		g.mu.Lock()
 		g.requests = append(g.requests, r.Method+" "+r.URL.Path)
 		g.headers = append(g.headers, r.Header.Clone())
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		g.bodies = append(g.bodies, body)
 		g.mu.Unlock()
-		_, _ = io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "application/json")
 		base := "/payments/" + lcRail0ID
 		switch {
@@ -225,6 +228,82 @@ func TestRefundReRunFinishesAPendingReplay(t *testing.T) {
 	}
 	if n := g.sent("POST /payments/" + lcRail0ID + "/refund"); n != 1 {
 		t.Errorf("submitted %d time(s), want exactly 1", n)
+	}
+}
+
+// --reason and --note go out with phase 1, where the gateway refuses a bad one before the
+// payee signs; without the flags neither field is sent.
+func TestRefundSendsReasonAndNote(t *testing.T) {
+	for _, given := range []bool{true, false} {
+		g := newLifecycleGateway(t)
+		g.prepare["refund"] = []any{map[string]any{"id": "tx-r", "operation": "refund", "status": "submitted"}}
+		idempotencyKey, refundAmount, refundPrivateKey = "rf-1", "0.50", testKeyHex
+		refundReason, refundNote = "", ""
+		if given {
+			refundReason, refundNote = "returned", " Size too small "
+		}
+		t.Cleanup(func() { refundAmount, refundPrivateKey, refundReason, refundNote = "", "", "", "" })
+
+		_ = captureStdout(t, func() {
+			if err := paymentsRefundCmd.RunE(paymentsRefundCmd, []string{lcRail0ID}); err != nil {
+				t.Fatalf("refund: %v", err)
+			}
+		})
+		for i, r := range g.requests {
+			if !strings.HasSuffix(r, "/refund/prepare") {
+				continue
+			}
+			body := g.bodies[i]
+			if given && (body["reason"] != "returned" || body["note"] != "Size too small") {
+				t.Errorf("body = %v, want the reason and the trimmed note", body)
+			}
+			_, reason := body["reason"]
+			_, note := body["note"]
+			if !given && (reason || note) {
+				t.Errorf("body = %v, want neither field", body)
+			}
+		}
+	}
+}
+
+// The whole refund: the reason and note travel on phase 2 too, beside the payee's
+// signature — that is the call whose values the gateway stores.
+func TestRefundStoresReasonAndNoteOnPhaseTwo(t *testing.T) {
+	g := newLifecycleGateway(t)
+	seedDecimals(t, lcChainID, lcToken, 6)
+	g.prepare["refund"] = []any{
+		map[string]any{"signing_payload": testPayload(func(sp *rail0.SigningPayload) {
+			sp.Domain.ChainId, sp.Domain.VerifyingContract = lcChainID, lcToken
+			sp.Message.From, sp.Message.To = rail0.Address(addressForTestKey(t)), lcCreateContract
+			sp.Message.Value = "500000"
+		})},
+		map[string]any{"id": "tx-r", "operation": "refund", "status": "pending",
+			"unsigned_transaction": unsignedFor(t, "refund", "500000")},
+	}
+	refundAmount, refundPrivateKey, refundReason, refundNote = "0.50", testKeyHex, "duplicate", "Paid twice"
+	t.Cleanup(func() { refundAmount, refundPrivateKey, refundReason, refundNote = "", "", "", "" })
+
+	_ = captureStdout(t, func() {
+		if err := paymentsRefundCmd.RunE(paymentsRefundCmd, []string{lcRail0ID}); err != nil {
+			t.Fatalf("refund: %v", err)
+		}
+	})
+	var phases []map[string]any
+	for i, r := range g.requests {
+		if strings.HasSuffix(r, "/refund/prepare") {
+			phases = append(phases, g.bodies[i])
+		}
+	}
+	if len(phases) != 2 || phases[1]["signature"] == nil {
+		t.Fatalf("prepares = %v, want two, the second signed", phases)
+	}
+	for i, body := range phases {
+		if body["reason"] != "duplicate" || body["note"] != "Paid twice" {
+			t.Errorf("phase %d body = %v, want the reason and note", i+1, body)
+		}
+	}
+	if n := g.sent("POST /payments/" + lcRail0ID + "/refund"); n != 1 {
+		t.Errorf("submitted %d time(s), want 1", n)
 	}
 }
 

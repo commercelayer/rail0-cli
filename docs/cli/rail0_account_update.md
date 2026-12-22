@@ -1,12 +1,12 @@
 ## rail0 account update
 
-Change the account's name, email, priority tip and/or payment windows
+Change the account's name, email, priority tip, payment windows and/or email notifications
 
 ### Synopsis
 
-Change the account's display name, contact email, priority-tip setting
-and/or payment windows. At least one of --name / --email / --priority-tip /
---auth-ttl / --refund-ttl is required.
+Change the account's display name, contact email, priority-tip setting,
+payment windows and/or email notifications. At least one of --name / --email /
+--priority-tip / --auth-ttl / --refund-ttl / --email-notifications is required.
 
 Name and email are unique across accounts: a value another account already holds
 is refused with 409. A deactivated account, or a session signed in with a
@@ -29,6 +29,13 @@ profile ('rail0 account', payment_windows); outside them, or with the refund
 window less than a day past the authorization, the gateway answers 422
 invalid_payment_windows. Existing payments keep their signed deadlines.
 
+--email-notifications chooses which events are emailed to the contact address. The
+list REPLACES the current one, so pass every topic you want to keep; 'none' turns
+the mails off and 'default' goes back to the gateway's own set. The topics that can
+be emailed, and the default ones, are on the profile ('rail0 account',
+email_notification_options); any other is refused with 422
+invalid_email_notifications. Webhooks are not affected.
+
 No confirmation is asked: the change is not destructive and 'account update'
 reverses it.
 
@@ -45,17 +52,20 @@ rail0 account update [flags]
   rail0 account update --priority-tip         # back to the suggested priority fee
   rail0 account update --auth-ttl 2d --refund-ttl 60d
   rail0 account update --refund-ttl default # back to the gateway default
+  rail0 account update --email-notifications payments.disputed,payments.failed
+  rail0 account update --email-notifications none    # no mail
 ```
 
 ### Options
 
 ```
-      --auth-ttl string     Capture window of new payments: days or hours (2d, 36h), or 'default'
-      --email string        New contact email (unique across accounts)
-  -h, --help                help for update
-      --name string         New display name (unique across accounts)
-      --priority-tip        Tip the network's suggested priority fee on the account's own transactions; --priority-tip=false uses the chain's minimum tip (default true)
-      --refund-ttl string   Refund and dispute window of new payments: days or hours (60d), or 'default'
+      --auth-ttl string               Capture window of new payments: days or hours (2d, 36h), or 'default'
+      --email string                  New contact email (unique across accounts)
+      --email-notifications strings   REPLACE the events emailed to the account: topics (repeat or comma-separate), 'none' or 'default'
+  -h, --help                          help for update
+      --name string                   New display name (unique across accounts)
+      --priority-tip                  Tip the network's suggested priority fee on the account's own transactions; --priority-tip=false uses the chain's minimum tip (default true)
+      --refund-ttl string             Refund and dispute window of new payments: days or hours (60d), or 'default'
 ```
 
 ### Options inherited from parent commands

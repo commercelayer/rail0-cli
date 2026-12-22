@@ -128,6 +128,22 @@ type PageInfo struct {
 	// fetches them, absent on the last page.
 	HasMore  bool `json:"has_more"`
 	NextPage int  `json:"next_page,omitempty"`
+	// NextCursor is the --after value that fetches them, on a list paged by cursor.
+	NextCursor string `json:"next_cursor,omitempty"`
+	// Uncounted marks a list whose rows the gateway does not count: it is printed
+	// without a total, since "total": 0 beside rows would be false.
+	Uncounted bool `json:"-"`
+}
+
+func (p PageInfo) MarshalJSON() ([]byte, error) {
+	type plain PageInfo // without this method, or Marshal would recurse
+	if !p.Uncounted {
+		return json.Marshal(plain(p))
+	}
+	return json.Marshal(struct {
+		plain
+		Total *int `json:"total,omitempty"` // shadows plain's
+	}{plain: plain(p)})
 }
 
 // Paged is a list result together with its PageInfo. A command returns it from RunAPI
@@ -159,6 +175,10 @@ func unwrap(data any) (any, *PageInfo, []Column) {
 // rest. On stderr, so the output stays the list; silent on the last page.
 func printPageHint(page *PageInfo) {
 	if page == nil || !page.HasMore {
+		return
+	}
+	if page.NextCursor != "" {
+		fmt.Fprintln(os.Stderr, NullStyle.Render("  more — next: --after "+page.NextCursor))
 		return
 	}
 	hint := fmt.Sprintf("page %d of %d, %d in all", page.Page, page.TotalPages, page.Total)

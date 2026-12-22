@@ -1020,12 +1020,13 @@ rail0 auth revoke --token-file ./leaked.jwt
 pbpaste | rail0 auth revoke --token-file -
 ```
 
-The gateway answers the same for an expired, malformed, foreign or already-revoked
-token, so the command succeeds then too (nothing to revoke). It fails only on
-`token_store_unavailable`: the revocation could not be recorded and the token is
-still valid — retry. The result carries `revoked: true` and `local_session`:
-`removed` when the token was this machine's session (or its write-mode token) for the
-current gateway, otherwise `kept` or `none`.
+Input that is not a bare JWT (quoted, or inside JSON) is refused before anything is
+sent. The gateway answers the same for an expired, already-revoked or **foreign** token,
+so the result says `accepted: true`, not that a live token was ended: check that the
+current gateway is the one that issued it. On `token_store_unavailable` the revocation
+could not be recorded and the token is still valid — retry. `local_session` is `removed`
+when the token was this machine's session (or a write-mode token of it) for the current
+gateway, otherwise `kept` or `none`.
 
 #### `auth revoke-all`
 

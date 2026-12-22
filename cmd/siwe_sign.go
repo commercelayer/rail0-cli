@@ -22,6 +22,24 @@ import (
 // "token expired". No caller surfaces the text today — each flattens it into its own
 // "invalid or expired" hint — so that part is for whoever next needs it. (#71)
 func parseJWTClaims(jwt string) (map[string]any, error) {
+	claims, err := decodeJWTClaims(jwt)
+	if err != nil {
+		return nil, err
+	}
+	// json.Unmarshal decodes every JSON number as float64, so exp arrives as one.
+	exp, ok := claims["exp"].(float64)
+	if !ok {
+		return nil, fmt.Errorf("malformed token: missing or non-numeric exp claim")
+	}
+	if int64(exp) < time.Now().Unix() {
+		return nil, fmt.Errorf("token expired")
+	}
+	return claims, nil
+}
+
+// decodeJWTClaims reads a JWT's claims whatever its expiry. The signature is not
+// checked: only the gateway can.
+func decodeJWTClaims(jwt string) (map[string]any, error) {
 	parts := strings.Split(jwt, ".")
 	if len(parts) != 3 {
 		return nil, fmt.Errorf("malformed token: expected 3 dot-separated JWT segments, got %d", len(parts))
@@ -38,14 +56,6 @@ func parseJWTClaims(jwt string) (map[string]any, error) {
 	var claims map[string]any
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return nil, fmt.Errorf("malformed token: payload is not JSON: %w", err)
-	}
-	// json.Unmarshal decodes every JSON number as float64, so exp arrives as one.
-	exp, ok := claims["exp"].(float64)
-	if !ok {
-		return nil, fmt.Errorf("malformed token: missing or non-numeric exp claim")
-	}
-	if int64(exp) < time.Now().Unix() {
-		return nil, fmt.Errorf("token expired")
 	}
 	return claims, nil
 }

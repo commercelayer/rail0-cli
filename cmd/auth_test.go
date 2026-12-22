@@ -220,13 +220,38 @@ func TestAuthRevokeRefusesArgsAndEmptyInput(t *testing.T) {
 	if _, err := readTokenToRevoke(file); err == nil {
 		t.Error("an empty token file must be an error")
 	}
-	if got, err := readTokenToRevoke(writeTemp(t, "Bearer abc.def.ghi\n")); err != nil || got != "abc.def.ghi" {
-		t.Errorf("readTokenToRevoke = %q, %v; want the bare JWT", got, err)
+	// An expired one is still sent: only the shape is checked here.
+	jwt := makeJWT(t, map[string]any{"sub": "0x1", "exp": time.Now().Add(-time.Hour).Unix()})
+	for _, prefix := range []string{"", "Bearer ", "bearer  ", "\n"} {
+		if got, err := readTokenToRevoke(writeTemp(t, prefix+jwt+"\n")); err != nil || got != jwt {
+			t.Errorf("prefix %q: readTokenToRevoke = %q, %v; want the bare JWT", prefix, got, err)
+		}
+	}
+	// The gateway would answer 200 to these while the token inside stays valid.
+	for _, raw := range []string{`"` + jwt + `"`, `{"token":"` + jwt + `"}`, "not a token", "Bearer "} {
+		if _, err := readTokenToRevoke(writeTemp(t, raw)); err == nil {
+			t.Errorf("%.12q… must be refused, not sent", raw)
+		} else if strings.Contains(err.Error(), jwt) {
+			t.Error("the refusal must not echo the token")
+		}
+	}
+}
+
+// A write-mode token minted elsewhere from this machine's session ends that session too.
+func TestMintedFromMatchesTheParentSession(t *testing.T) {
+	session := makeJWT(t, map[string]any{"jti": "s1"})
+	if !mintedFrom(makeJWT(t, map[string]any{"jti": "w1", "sid": "s1"}), session) {
+		t.Error("sid equal to the session's jti must match")
+	}
+	for _, claims := range []map[string]any{{"jti": "w1", "sid": "s2"}, {"jti": "w1"}, {"jti": "w1", "sid": ""}} {
+		if mintedFrom(makeJWT(t, claims), session) || mintedFrom(makeJWT(t, claims), "") {
+			t.Errorf("%v must not match", claims)
+		}
 	}
 }
 
 // A 503 token_store_unavailable means the token is still valid: the command must
-// fail, never print revoked: true.
+// fail, never print accepted: true.
 func TestAuthRevokeFailsWhenTheGatewayCannotRecordIt(t *testing.T) {
 	isolate(t)
 	isolateTokenStore(t)
@@ -237,13 +262,13 @@ func TestAuthRevokeFailsWhenTheGatewayCannotRecordIt(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv("RAIL0_BASE_URL", srv.URL)
-	revokeTokenFile = writeTemp(t, "abc.def.ghi")
+	revokeTokenFile = writeTemp(t, makeJWT(t, map[string]any{"jti": "x"}))
 	t.Cleanup(func() { revokeTokenFile = "" })
 
 	var err error
 	out := captureStdout(t, func() { err = authRevokeCmd.RunE(authRevokeCmd, nil) })
-	if err == nil || strings.Contains(out, `"revoked": true`) {
-		t.Fatalf("err = %v, out = %q; want a failure and no revoked: true", err, out)
+	if err == nil || strings.Contains(out, `"accepted": true`) {
+		t.Fatalf("err = %v, out = %q; want a failure and no accepted: true", err, out)
 	}
 }
 

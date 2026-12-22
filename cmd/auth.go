@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 
 	"charm.land/huh/v2"
@@ -447,8 +448,10 @@ The token is never taken as an argument, so it stays out of the shell history
 and the process list. It is read from a hidden prompt, or from --token-file
 (a path, or - for stdin).
 
-The gateway answers the same for an expired, malformed, foreign or already
-revoked token, so the command succeeds then too: there was nothing to revoke.
+Input that is not a JWT is refused here, before anything is sent. The gateway
+answers the same for an expired, already revoked or FOREIGN token, so the result
+says "accepted", not that a live token was ended: check --base-url (or the
+environment) names the gateway that issued it.
 It fails only when the gateway could not record the revocation
 (token_store_unavailable): the token is then STILL valid, so retry.
 
@@ -471,12 +474,15 @@ gateway, the local copy is removed as well.`,
 			}
 			return map[string]any{
 				"base_url":      baseURL,
-				"revoked":       true,
+				"accepted":      true,
 				"local_session": dropLocalCopyOf(baseURL, jwt),
 			}, nil
 		})
 	},
 }
+
+// bareJWT is three base64url segments and nothing around them.
+var bareJWT = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
 
 // readTokenToRevoke gets the JWT for 'auth revoke' without it ever being a
 // process argument: from --token-file (a path, or "-" for stdin) or, with no
@@ -517,9 +523,17 @@ func readTokenToRevoke(file string) (string, error) {
 		}
 		raw = line
 	}
-	jwt := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "Bearer "))
+	jwt := strings.TrimSpace(raw)
+	if scheme, rest, ok := strings.Cut(jwt, " "); ok && strings.EqualFold(scheme, "Bearer") {
+		jwt = strings.TrimSpace(rest)
+	}
 	if jwt == "" {
 		return "", usagef("no token to revoke: the input was empty")
+	}
+	// The gateway answers 200 to anything, so a quoted token or a JSON file holding one
+	// would read as done while the real token stays valid. The input is not echoed.
+	if _, err := decodeJWTClaims(jwt); err != nil || !bareJWT.MatchString(jwt) {
+		return "", usagef("the input is not a bare JWT, so nothing was sent: give the token alone, without quotes or JSON around it")
 	}
 	return jwt, nil
 }
@@ -529,6 +543,7 @@ func readTokenToRevoke(file string) (string, error) {
 // token takes its session down with it on the gateway, and a revoked session
 // leaves a write-mode token with nothing behind it — so the next command signs in
 // instead of collecting a 401. Any other token leaves the local session alone.
+// So does a write-mode token minted from this session on another machine (its `sid`).
 // Returns "removed", "kept" or "none", for the result.
 func dropLocalCopyOf(baseURL, jwt string) string {
 	stored := token.Load(baseURL)
@@ -536,12 +551,27 @@ func dropLocalCopyOf(baseURL, jwt string) string {
 	if stored == "" && writeMode == "" {
 		return "none"
 	}
-	if jwt != stored && jwt != writeMode {
+	if jwt != stored && jwt != writeMode && !mintedFrom(jwt, stored) {
 		return "kept"
 	}
 	_ = token.DeleteWriteMode(baseURL)
 	_ = token.Delete(baseURL)
 	return "removed"
+}
+
+// mintedFrom reports whether jwt is a write-mode token of the stored session: its `sid`
+// is that session's `jti`.
+func mintedFrom(jwt, session string) bool {
+	claims, err := decodeJWTClaims(jwt)
+	if err != nil {
+		return false
+	}
+	stored, err := decodeJWTClaims(session)
+	if err != nil {
+		return false
+	}
+	sid, _ := claims["sid"].(string)
+	return sid != "" && sid == stored["jti"]
 }
 
 // ── init ──────────────────────────────────────────────────────────────────────

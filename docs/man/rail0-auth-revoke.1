@@ -28,8 +28,10 @@ and the process list. It is read from a hidden prompt, or from --token-file
 (a path, or - for stdin).
 
 .PP
-The gateway answers the same for an expired, malformed, foreign or already
-revoked token, so the command succeeds then too: there was nothing to revoke.
+Input that is not a JWT is refused here, before anything is sent. The gateway
+answers the same for an expired, already revoked or FOREIGN token, so the result
+says "accepted", not that a live token was ended: check --base-url (or the
+environment) names the gateway that issued it.
 It fails only when the gateway could not record the revocation
 (token_store_unavailable): the token is then STILL valid, so retry.
 

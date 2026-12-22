@@ -1,11 +1,13 @@
 package cmd
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
 	rail0 "github.com/commercelayer/rail0-go"
+	"github.com/spf13/pflag"
 )
 
 func TestResolveAccountID(t *testing.T) {
@@ -64,7 +66,8 @@ func resetAccountFlags(t *testing.T) {
 	reset := func() {
 		accountID, accountUpdateName, accountUpdateEmail, accountUpdatePriorityTip = "", "", "", true
 		accountUpdateAuthTTL, accountUpdateRefundTTL = "", ""
-		for _, n := range []string{"name", "email", "priority-tip", "auth-ttl", "refund-ttl"} {
+		_ = accountUpdateCmd.Flags().Lookup("email-notifications").Value.(pflag.SliceValue).Replace(nil)
+		for _, n := range []string{"name", "email", "priority-tip", "auth-ttl", "refund-ttl", "email-notifications"} {
 			accountUpdateCmd.Flags().Lookup(n).Changed = false
 		}
 	}
@@ -178,6 +181,28 @@ func TestAccountUpdateSendsPaymentWindows(t *testing.T) {
 	}
 }
 
+// The list replaces, 'none' is an empty list and 'default' is null: three different
+// settings on the gateway, so each must reach the wire as itself.
+func TestAccountUpdateSendsEmailNotifications(t *testing.T) {
+	g := newRecordingGateway(t)
+	g.respond = func(*http.Request) any { return map[string]any{"id": "acc-1"} }
+
+	for value, want := range map[string]string{
+		"payments.disputed, payments.failed": `["payments.disputed","payments.failed"]`,
+		"none":                               `[]`,
+		"default":                            `null`,
+	} {
+		resetAccountFlags(t)
+		_ = accountUpdateCmd.Flags().Set("email-notifications", value)
+		run(t, accountUpdateCmd)
+		body := g.last(t, http.MethodPatch, "/accounts/acc-1").body
+		got, sent := body["email_notifications"]
+		if b, _ := json.Marshal(got); !sent || string(b) != want || len(body) != 1 {
+			t.Errorf("%q: body = %v, want email_notifications %s alone", value, body, want)
+		}
+	}
+}
+
 // Nothing to change, or a flag passed blank, is refused before any request — the
 // gateway would answer 400, and a blank value would otherwise be dropped silently by
 // the SDK's omitempty.
@@ -189,7 +214,10 @@ func TestAccountUpdateRefusesLocally(t *testing.T) {
 		flags map[string]string
 		want  string
 	}{
-		{"no flags", nil, "--refund-ttl"},
+		{"no flags", nil, "--email-notifications"},
+		{"blank notifications", map[string]string{"email-notifications": ""}, "use 'none'"},
+		{"blank topic", map[string]string{"email-notifications": "payments.failed,"}, "blank topic"},
+		{"none beside a topic", map[string]string{"email-notifications": "none,payments.failed"}, "cannot be combined"},
 		{"bad window", map[string]string{"refund-ttl": "a month"}, "--refund-ttl"},
 		{"zero window", map[string]string{"auth-ttl": "0d"}, "above zero"},
 		{"blank name", map[string]string{"name": "  "}, "--name cannot be empty"},

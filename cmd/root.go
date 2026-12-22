@@ -197,12 +197,12 @@ func init() {
 		&cobra.Group{ID: groupOperator, Title: "Operator (not available in agent mode):"},
 	)
 	assignGroup(groupPayments, paymentsCmd, payoutsCmd, openCmd)
-	assignGroup(groupAccount, authCmd, tokenCmd, accountCmd, walletsCmd, paymentMethodsCmd, webhooksCmd, analyticsCmd, disputesCmd)
+	assignGroup(groupAccount, authCmd, tokenCmd, accountCmd, walletsCmd, paymentMethodsCmd, webhooksCmd, eventsCmd, analyticsCmd, disputesCmd)
 	assignGroup(groupCatalog, chainsCmd, tokensCmd, balanceCmd, healthCmd)
 	assignGroup(groupLocal, initCmd, configCmd, envCmd, aliasesCmd, keysCmd)
 	assignGroup(groupOperator, adminCmd)
 
-	rootCmd.AddCommand(paymentsCmd, payoutsCmd, accountCmd, walletsCmd, paymentMethodsCmd, webhooksCmd, chainsCmd, tokensCmd, balanceCmd, authCmd, healthCmd, aliasesCmd, keysCmd, configCmd, envCmd, disputesCmd, analyticsCmd, openCmd)
+	rootCmd.AddCommand(paymentsCmd, payoutsCmd, accountCmd, walletsCmd, paymentMethodsCmd, webhooksCmd, eventsCmd, chainsCmd, tokensCmd, balanceCmd, authCmd, healthCmd, aliasesCmd, keysCmd, configCmd, envCmd, disputesCmd, analyticsCmd, openCmd)
 }
 
 // Help groups. `completion`, `help`, `update` and `version` deliberately have none:

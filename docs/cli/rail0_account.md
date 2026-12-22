@@ -13,7 +13,7 @@ wallet-only session has no account to show. The account is the session's own
 the gateway allows only for an admin (anyone else gets 403 not_your_account).
 
 Run bare, or as 'account get', to show it; 'account update' changes the name,
-email and/or priority tip. The account's active flag is operator-only and is not
+email, priority tip, payment windows and/or email notifications. The account's active flag is operator-only and is not
 settable here (an operator: 'rail0 admin accounts deactivate').
 
 ```
@@ -51,5 +51,5 @@ rail0 account [flags]
 
 * [rail0](rail0.md)	 - CLI for the RAIL0 stablecoin payment protocol
 * [rail0 account get](rail0_account_get.md)	 - Show the account's profile (the same as 'rail0 account')
-* [rail0 account update](rail0_account_update.md)	 - Change the account's name, email, priority tip and/or payment windows
+* [rail0 account update](rail0_account_update.md)	 - Change the account's name, email, priority tip, payment windows and/or email notifications
 

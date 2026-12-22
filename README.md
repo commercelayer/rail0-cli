@@ -568,7 +568,7 @@ transactions <id>`, whether it reverted on-chain or was refused before broadcast
 The list commands (`payments list`, `payments transactions`, `payments disputes`,
 `disputes`, `wallets`, `webhooks list`, `webhooks event-callbacks`) take `--page` and
 `--per-page`; `payments list` also accepts `--all` to walk every page and return the
-full set. A terminal shows a note under a page that is not the last one (`page 1 of 3, 70 in all — next: --page 2`); `--json` prints the array alone; [agent mode](#agent-mode---agent) carries the same facts as `"page"` beside `"data"`.
+full set. A terminal shows a note under a page that is not the last one (`page 1 of 3, 70 in all — next: --page 2`); `--json` prints the array alone; [agent mode](#agent-mode---agent) carries the same facts as `"page"` beside `"data"`. [`events list`](#events) is paged by cursor instead: `--after`, no total, and `"next_cursor"` in agent mode.
 
 Minimal setup:
 
@@ -1061,7 +1061,7 @@ rail0 account get --account 019e748b-… # another account (admin only)
 
 #### `account update`
 
-Change the display name, contact email, priority-tip setting and/or payment windows. At least one of `--name` / `--email` / `--priority-tip` / `--auth-ttl` / `--refund-ttl` is required, and a name or email may not be blank — both are refused locally, before any request.
+Change the display name, contact email, priority-tip setting, payment windows and/or email notifications. At least one of `--name` / `--email` / `--priority-tip` / `--auth-ttl` / `--refund-ttl` / `--email-notifications` is required, and a name or email may not be blank — both are refused locally, before any request.
 
 ```sh
 rail0 account update --name "Acme Store"
@@ -1070,6 +1070,8 @@ rail0 account update --priority-tip=false   # minimum tip on the account's own t
 rail0 account update --priority-tip         # back to the network's suggested priority fee
 rail0 account update --auth-ttl 2d --refund-ttl 60d
 rail0 account update --refund-ttl default # back to the gateway default
+rail0 account update --email-notifications payments.disputed,payments.failed
+rail0 account update --email-notifications none    # no mail
 ```
 
 | Flag | Short | Description |
@@ -1079,6 +1081,7 @@ rail0 account update --refund-ttl default # back to the gateway default
 | `--priority-tip` | — | Tip the network's suggested priority fee on the account's own transactions (the default); `--priority-tip=false` uses the chain's minimum tip |
 | `--auth-ttl` | — | Capture window of new payments: days or hours (`2d`, `36h`), or `default` |
 | `--refund-ttl` | — | Refund and dispute window of new payments: days or hours (`60d`), or `default` |
+| `--email-notifications` | — | **Replaces** the events emailed to the account: topics (repeated or comma-separated), `none` or `default` |
 | `--account` | — | Account id; defaults to the logged-in session account (another account's needs an admin session) |
 
 Name and email are **unique across accounts**: one another account already holds is refused with `409`, and the CLI says it is the name or email. A deactivated account, or a session signed in with a deactivated wallet, cannot change them (`403 account_deactivated` / `wallet_deactivated`) — a revoked key must not be able to redirect the contact email. An admin may update another account with `--account`; the gateway audits an operator's change with the values it replaced. No confirmation is asked: the change is not destructive, and another `account update` reverses it.
@@ -1086,6 +1089,8 @@ Name and email are **unique across accounts**: one another account already holds
 `--priority-tip` is the fee setting of the account's **own** transactions — authorize, capture, void, release, refund. On, the default, they tip the network's suggested priority fee; off, they pay the chain's minimum tip (0 on most chains, 25 gwei on Polygon PoS/Amoy): cheaper, and slower to confirm when the chain is busy. The buyer's dispute and close-dispute never read it. The flag is sent only when given, so `account update --name X` leaves the setting alone.
 
 `--auth-ttl` and `--refund-ttl` set the deadlines the account's **new** payments are created with: how long an authorization can be captured, and how long a payment can be refunded or disputed. Each takes days or hours (`2d`, `36h`), or `default` to go back to the gateway default; a malformed or zero value is refused locally. The bounds are on the profile (`payment_windows` in `rail0 account`): outside them, or with the refund window less than a day past the authorization, the gateway answers `422 invalid_payment_windows`. Existing payments keep their signed deadlines.
+
+`--email-notifications` chooses which events are emailed to the contact address. The list replaces the current one, `none` turns the mails off and `default` goes back to the gateway's set. The topics that can be emailed, and the default ones, are on the profile (`email_notification_options` in `rail0 account`); any other is `422 invalid_email_notifications`. A blank value is refused locally, so an unset variable cannot turn the mails off. Webhooks are not affected.
 
 ---
 
@@ -1409,6 +1414,27 @@ rail0 webhooks delete <webhook_id>
 | `event-callbacks` | Delivery attempts — the log to read when a callback did not arrive (`--status delivered\|failed`, `--response-code`, `--topic`, `--payment-id` as the payment's UUID or its 0x rail0_id — passed to the gateway as is, so any payment of the account matches whichever of its wallets it belongs to, `--since`, `--until`, `--sort`, `--page` / `--per-page`) |
 | `redeliver` | Replay one recorded attempt's exact payload (same event id, fresh signature); async, returns `queued` — needs an active webhook, so `enable` / `reset-circuit` first. If the gateway's job queue is down nothing is queued: retry later |
 | `delete` | Destroy the webhook and its secret, permanently (unlike `wallets delete`, this one is real) |
+
+---
+
+### Events
+
+The webhook events of the signed-in account as a list to **poll**: same ids, same bodies, whether or not a webhook subscribes to them. For an integration with no public endpoint, or to read what a webhook missed.
+
+```sh
+rail0 events list --since 2026-12-01T00:00:00Z --pretty
+rail0 events list --after <event_id>                       # what came after it
+rail0 events list --topic payments.captured,payments.refunded --per-page 100
+```
+
+| Flag | Short | Description |
+|------|-------|-------------|
+| `--after` | — | Id of the last event already handled: the page starts right after it |
+| `--since` | — | Only events recorded at/after this ISO-8601 time, for a first call |
+| `--topic` | `-t` | Only these topics; repeated or comma-separated |
+| `--per-page` | — | Events per page, at most 100 |
+
+Pages are **oldest first**. Keep the id of the last event you handled and pass it as `--after`: at once when more are waiting (a terminal prints the next command's `--after`, agent mode `"has_more"` and `"next_cursor"`), later when not. Events are kept 30 days and appear about two seconds after they happen.
 
 ---
 
@@ -1809,7 +1835,10 @@ Prepare the `refund()` transaction. Partial refunds supported.
 
 ```sh
 rail0 payments refund <rail0Id> -a 1.00 -p @merchant-key
+rail0 payments refund <rail0Id> -a 1.00 --reason returned --note "Size too small" -p @merchant-key
 ```
+
+`--reason` and `--note` are optional and say why. The gateway keeps them off-chain and **both parties can read them**, the payer included. `--reason` is one of `requested_by_customer`, `order_cancelled`, `returned`, `out_of_stock`, `duplicate`, `fraudulent`, `other`; `--note` is at most 255 characters. A bad one is refused before anything is signed (`422 unknown_refund_reason` / `invalid_refund_note`). A re-run that finds the refund already prepared under the same `--idempotency-key` keeps the reason and note it was prepared with.
 
 ---
 

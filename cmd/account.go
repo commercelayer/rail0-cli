@@ -28,6 +28,7 @@ var accountUpdateEmail string
 var accountUpdatePriorityTip bool
 var accountUpdateAuthTTL string
 var accountUpdateRefundTTL string
+var accountUpdateEmailNotifications []string
 
 var accountCmd = &cobra.Command{
 	Use:   "account",
@@ -41,7 +42,7 @@ wallet-only session has no account to show. The account is the session's own
 the gateway allows only for an admin (anyone else gets 403 not_your_account).
 
 Run bare, or as 'account get', to show it; 'account update' changes the name,
-email and/or priority tip. The account's active flag is operator-only and is not
+email, priority tip, payment windows and/or email notifications. The account's active flag is operator-only and is not
 settable here (an operator: 'rail0 admin accounts deactivate').`,
 	Example: `  rail0 account                          # the signed-in account
   rail0 account get --account 019e748b-… # another account (admin only)
@@ -78,10 +79,10 @@ func runAccountGet(_ *cobra.Command, _ []string) error {
 
 var accountUpdateCmd = &cobra.Command{
 	Use:   "update",
-	Short: "Change the account's name, email, priority tip and/or payment windows",
-	Long: `Change the account's display name, contact email, priority-tip setting
-and/or payment windows. At least one of --name / --email / --priority-tip /
---auth-ttl / --refund-ttl is required.
+	Short: "Change the account's name, email, priority tip, payment windows and/or email notifications",
+	Long: `Change the account's display name, contact email, priority-tip setting,
+payment windows and/or email notifications. At least one of --name / --email /
+--priority-tip / --auth-ttl / --refund-ttl / --email-notifications is required.
 
 Name and email are unique across accounts: a value another account already holds
 is refused with 409. A deactivated account, or a session signed in with a
@@ -104,6 +105,13 @@ profile ('rail0 account', payment_windows); outside them, or with the refund
 window less than a day past the authorization, the gateway answers 422
 invalid_payment_windows. Existing payments keep their signed deadlines.
 
+--email-notifications chooses which events are emailed to the contact address. The
+list REPLACES the current one, so pass every topic you want to keep; 'none' turns
+the mails off and 'default' goes back to the gateway's own set. The topics that can
+be emailed, and the default ones, are on the profile ('rail0 account',
+email_notification_options); any other is refused with 422
+invalid_email_notifications. Webhooks are not affected.
+
 No confirmation is asked: the change is not destructive and 'account update'
 reverses it.`,
 	Example: `  rail0 account update --name "Acme Store"
@@ -111,7 +119,9 @@ reverses it.`,
   rail0 account update --priority-tip=false   # minimum tip on the account's transactions
   rail0 account update --priority-tip         # back to the suggested priority fee
   rail0 account update --auth-ttl 2d --refund-ttl 60d
-  rail0 account update --refund-ttl default # back to the gateway default`,
+  rail0 account update --refund-ttl default # back to the gateway default
+  rail0 account update --email-notifications payments.disputed,payments.failed
+  rail0 account update --email-notifications none    # no mail`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		req, err := accountUpdateRequest(cmd)
@@ -176,12 +186,46 @@ func accountUpdateRequest(cmd *cobra.Command) (rail0.UpdateAccountRequest, error
 		}
 		*f.dst = w
 	}
+	if cmd.Flags().Changed("email-notifications") {
+		setting, err := parseEmailNotifications(accountUpdateEmailNotifications)
+		if err != nil {
+			return req, err
+		}
+		req.EmailNotifications = setting
+	}
 	if req.Name == "" && req.Email == "" && req.PriorityTip == nil &&
-		req.AuthorizationTTL == nil && req.RefundTTL == nil {
+		req.AuthorizationTTL == nil && req.RefundTTL == nil && req.EmailNotifications == nil {
 		return req, usagef("nothing to update: pass --name, --email, --priority-tip, " +
-			"--auth-ttl and/or --refund-ttl")
+			"--auth-ttl, --refund-ttl and/or --email-notifications")
 	}
 	return req, nil
+}
+
+// parseEmailNotifications reads the --email-notifications values: topics, or one of the
+// two words alone. A blank one is refused rather than read as "no mail", which an unset
+// shell variable would otherwise turn on; the topics themselves are the gateway's to check.
+func parseEmailNotifications(values []string) (*rail0.EmailNotificationSetting, error) {
+	topics := make([]string, 0, len(values))
+	for _, v := range values {
+		v = strings.TrimSpace(v)
+		word := strings.ToLower(v)
+		switch {
+		case v == "":
+			return nil, usagef("--email-notifications has a blank topic; use 'none' for no mail")
+		case word != "none" && word != "default":
+			topics = append(topics, v)
+		case len(values) > 1:
+			return nil, usagef("--email-notifications %s cannot be combined with other values", word)
+		case word == "none":
+			return rail0.EmailTopics(), nil
+		default:
+			return rail0.EmailNotificationsDefault(), nil
+		}
+	}
+	if len(topics) == 0 {
+		return nil, usagef("--email-notifications is empty; use 'none' for no mail")
+	}
+	return rail0.EmailTopics(topics...), nil
 }
 
 // parseWindow reads a payment window flag: 'default', a number of days ('30d'), or a
@@ -231,6 +275,9 @@ func init() {
 		"Capture window of new payments: days or hours (2d, 36h), or 'default'")
 	accountUpdateCmd.Flags().StringVar(&accountUpdateRefundTTL, "refund-ttl", "",
 		"Refund and dispute window of new payments: days or hours (60d), or 'default'")
+	accountUpdateCmd.Flags().StringSliceVar(&accountUpdateEmailNotifications, "email-notifications", nil,
+		"REPLACE the events emailed to the account: topics (repeat or comma-separate), 'none' or 'default'")
+	_ = accountUpdateCmd.RegisterFlagCompletionFunc("email-notifications", fixedCompletions("none", "default"))
 
 	accountCmd.AddCommand(accountGetCmd, accountUpdateCmd)
 }

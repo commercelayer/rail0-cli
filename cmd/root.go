@@ -454,6 +454,9 @@ func ensureSession(ctx context.Context, client *rail0.Client, keyHex, addr strin
 	if authResp.Admin && agentMode() {
 		return refuseOperatorSignIn(ctx, client)
 	}
+	if strings.TrimSpace(authResp.Token) == "" {
+		return errNoSessionToken
+	}
 	signedInAs[client] = addr
 	// Persist ONLY when this is the machine's session for this gateway. When a
 	// different live session is already stored, the sign-in we just did serves
@@ -469,7 +472,12 @@ func ensureSession(ctx context.Context, client *rail0.Client, keyHex, addr strin
 		return nil
 	}
 	if err := token.Save(baseURL, authResp.Token); err != nil {
-		return err
+		// The client is signed in all the same, so the command goes on: failing here
+		// stopped every signing command where nothing can be written (cron with no HOME, a
+		// read-only container), each attempt leaving one more session on the gateway.
+		ui.Notice("signed_in", map[string]any{"address": addr, "stored": false},
+			fmt.Sprintf("Signed in as %s for this command only (the session could not be saved: %v)", addr, err))
+		return nil
 	}
 	rememberSessionRole(baseURL, authResp.Token, authResp.Admin)
 	// The stored session was replaced: a write-mode token of the previous one is no

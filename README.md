@@ -843,10 +843,11 @@ rail0 payments create -F @buyer -T @merchant -t USDC -a 10.50 -c arc -p @buyer-k
 > saved. If a session for a *different* address is already stored, that one is left
 > alone: the sign-in serves this command only, and the CLI says so.
 
-> **Replay safety.** Each `payments create` sends a fresh `Idempotency-Key`, so a
-> command retried after a lost response (a timeout, a 429) cannot mint a second
-> payment — the gateway returns the first one. Pass `--idempotency-key` to reuse a
-> key of your own across processes. Re-running with a key whose create already went
+> **Replay safety.** Each `payments create` sends an `Idempotency-Key`, a fresh one per
+> run unless you pass `--idempotency-key`. So simply running the command again after a
+> lost response creates a **second** payment: do what the error says instead. When the
+> create's answer was lost it names the key to repeat the command with; when the payment
+> exists but its signature may not, it names the payment and `payments sign <id>`. Re-running with a key whose create already went
 > through prints a note and returns that payment (exit 0) — it is already signed, so
 > nothing is signed again; one replayed still `unsigned` is finished by signing it.
 
@@ -2690,7 +2691,8 @@ call, or once with `RAIL0_AGENT=1` in the agent's environment.
   true means an on-chain operation may still be running: run `next_steps`, do not repeat it.
   `outcome_unknown` (exit `11`) is a signed operation whose answer was lost; for a payment
   operation `idempotency_key` is the key a re-run must carry, as in the second `next_steps`.
-  `reason` carries the gateway's sub-cause when there is one.
+  `reason` carries the gateway's sub-cause when there is one. A failure that comes with a
+  report (`health` with the database down) carries it as `data` beside `error`.
 - **stderr: JSON Lines events only**, e.g. `{"event":"signed_in","address":"0x…","stored":true,"message":"Signed in as 0x…"}`,
   `{"event":"progress","message":"waiting… 30s elapsed of 10m0s"}`,
   `{"event":"dispute_reason","kind":"open","reason":null}`. `--debug` traces are JSON too.

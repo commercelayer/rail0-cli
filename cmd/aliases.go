@@ -149,6 +149,22 @@ func resolveAlias(v string) (string, error) {
 	return addr, nil
 }
 
+// addressFilter resolves an address filter's value: "" (no filter) passes through, @name
+// comes from the address book, and what is not an address is refused.
+func addressFilter(flag, v string) (string, error) {
+	addr, err := resolveAlias(v)
+	if err != nil || addr == "" {
+		return "", err
+	}
+	if evmAddressPattern.MatchString(addr) {
+		return addr, nil
+	}
+	if flag == "token" {
+		return "", usagef("--token %q is not a contract address — 'rail0 tokens' lists each token's", v)
+	}
+	return "", usagef("--%s %q is not an address (0x and 40 hex digits, or @name from 'rail0 aliases')", flag, v)
+}
+
 func init() {
 	aliasesCmd.AddCommand(aliasesAddCmd, aliasesRemoveCmd)
 }

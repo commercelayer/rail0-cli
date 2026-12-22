@@ -58,6 +58,23 @@ func tokenCatalog(ctx context.Context) ([]rail0.Token, error) {
 	return tokens, nil
 }
 
+// rowTokenCatalogErr is the failure of the catalogue read made while rendering.
+var rowTokenCatalogErr error
+
+// rowTokenCatalog is tokenCatalog for what is rendered once per ROW (a symbol, a scale):
+// there a failure is remembered. Asking again for every row sent hundreds of requests,
+// each with its own retries and Retry-After waits, to the very limiter that had refused
+// the first one. tokenCatalog itself still tries again, for the callers that cannot go on
+// without it (an amount to convert, a transaction to check).
+func rowTokenCatalog(ctx context.Context) ([]rail0.Token, error) {
+	if rowTokenCatalogErr != nil {
+		return nil, rowTokenCatalogErr
+	}
+	tokens, err := tokenCatalog(ctx)
+	rowTokenCatalogErr = err
+	return tokens, err
+}
+
 // tokenDecimals returns a token's decimals on a chain, and whether they are known.
 //
 // Read from the whole catalogue, which includes RETIRED tokens, unlike the create path's
@@ -75,6 +92,10 @@ func tokenDecimals(ctx context.Context, chainID int, address string) (int, bool)
 	if err != nil {
 		return 0, false
 	}
+	return decimalsIn(tokens, chainID, address)
+}
+
+func decimalsIn(tokens []rail0.Token, chainID int, address string) (int, bool) {
 	key := lowerHex(address)
 	for _, t := range tokens {
 		if t.ChainID == chainID && lowerHex(string(t.Address)) == key {
@@ -107,7 +128,14 @@ func paymentDecimals(ctx context.Context, p *rail0.Payment) (int, bool) {
 	if p.Decimals != nil {
 		return *p.Decimals, true
 	}
-	return tokenDecimals(ctx, p.ChainID, string(p.Token))
+	if p.ChainID == 0 || p.Token == "" {
+		return 0, false
+	}
+	tokens, err := rowTokenCatalog(ctx)
+	if err != nil {
+		return 0, false
+	}
+	return decimalsIn(tokens, p.ChainID, string(p.Token))
 }
 
 // paymentAmountHuman renders a base-unit amount of payment p's token as a decimal, on

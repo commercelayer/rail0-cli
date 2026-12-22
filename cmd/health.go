@@ -22,6 +22,9 @@ var healthCmd = &cobra.Command{
 		if err := ui.RunAPI(func() (any, error) {
 			report, err := newReadClient().Health.Get(context.Background())
 			if report != nil && err != nil {
+				if agentMode() {
+					return nil, &reportError{err: err, report: report}
+				}
 				unhealthy = err
 				return report, nil
 			}

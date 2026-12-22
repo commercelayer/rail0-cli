@@ -25,16 +25,22 @@ import (
 // if nothing had happened.
 var ErrOutcomeUnknown = errors.New("outcome unknown")
 
-// outcomeUnknown is the error built here: its own complete message (already worded for a
-// person, so humanizeError leaves it alone), ErrOutcomeUnknown for the exit code, and the
-// cause for errors.As.
-type outcomeUnknown struct {
-	msg   string
-	cause error
+// explainedError is an error with its own complete message, already worded for a person:
+// humanizeError leaves it alone, where it would otherwise find the API error underneath
+// and answer with that one's generic sentence. The causes stay reachable for errors.As and
+// for the exit code.
+type explainedError struct {
+	msg    string
+	causes []error
 }
 
-func (e *outcomeUnknown) Error() string   { return e.msg }
-func (e *outcomeUnknown) Unwrap() []error { return []error{ErrOutcomeUnknown, e.cause} }
+func (e *explainedError) Error() string   { return e.msg }
+func (e *explainedError) Unwrap() []error { return e.causes }
+
+// outcomeUnknown is an explainedError that exits ExitCodeInFlight.
+func outcomeUnknown(cause error, format string, args ...any) error {
+	return &explainedError{msg: fmt.Sprintf(format, args...), causes: []error{ErrOutcomeUnknown, cause}}
+}
 
 // mayHaveLanded reports whether a failed submit can still have been acted on. A 4xx is
 // the gateway refusing it and a connection that never opened delivered nothing; what is
@@ -90,12 +96,9 @@ func submitOutcomeError(rail0Id, op string, err error) error {
 	check := fmt.Sprintf("rail0 payments get %s", rail0Id)
 	rerun := rerunCommand(rail0Id, op, key)
 	return &nextStepError{
-		err: &outcomeUnknown{
-			cause: err,
-			msg: fmt.Sprintf("%s — the %s was already signed and sent, so it may still go through. Check it with '%s'. "+
-				"To run it again keep the SAME key, or the money can move twice: '%s'",
-				humanizeError(err), strings.ReplaceAll(op, "_", " "), check, rerun),
-		},
+		err: outcomeUnknown(err, "%s — the %s was already signed and sent, so it may still go through. Check it with '%s'. "+
+			"To run it again keep the SAME key, or the money can move twice: '%s'",
+			humanizeError(err), strings.ReplaceAll(op, "_", " "), check, rerun),
 		steps:          []string{check, rerun},
 		inFlight:       true,
 		idempotencyKey: key,
@@ -133,6 +136,44 @@ func shellQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// createOutcomeError names the key of a `payments create` whose answer was lost, so that a
+// re-run finds the payment instead of opening another. A definite refusal passes through:
+// nothing was created. The exit code stays the cause's, since a create moves no money.
+func createOutcomeError(key string, err error) error {
+	if !mayHaveLanded(err) {
+		return err
+	}
+	return &nextStepError{
+		err: &explainedError{causes: []error{err}, msg: fmt.Sprintf(
+			"%s — the payment may have been created. Run the same command again adding '--idempotency-key %s': "+
+				"it continues with that payment instead of creating another", humanizeError(err), shellQuote(key))},
+		idempotencyKey: key,
+	}
+}
+
+// signOutcomeError is a `payments create` whose payment exists and whose signature may not
+// have been stored. Repeating the create would sign a SECOND payment, which the merchant
+// could collect beside the first, so the error names the payment and the command that
+// finishes it (safe when the signature did land: it then says there is none to deposit).
+func signOutcomeError(p *rail0.Payment, key string, err error) error {
+	id := string(p.Rail0Id)
+	if id == "" {
+		id = p.ID
+	}
+	state := "was created but not signed"
+	if mayHaveLanded(err) {
+		state = "was created, and may or may not be signed"
+	}
+	sign := fmt.Sprintf("rail0 payments sign %s -p <key>", id)
+	return &nextStepError{
+		err: &explainedError{causes: []error{err}, msg: fmt.Sprintf(
+			"%s — payment %s %s. Finish it with '%s'; do not create it again, or the merchant can collect both "+
+				"(idempotency key: %s)", humanizeError(err), id, state, sign, key)},
+		steps:          []string{sign},
+		idempotencyKey: key,
+	}
 }
 
 // ── payouts ──────────────────────────────────────────────────────────────────
@@ -186,11 +227,8 @@ func settlePayoutSubmit(ctx context.Context, client *rail0.Client, err error) (*
 		}
 	}
 	return nil, &nextStepError{
-		err: &outcomeUnknown{
-			cause: se.Err,
-			msg: fmt.Sprintf("%s — payout %s %s. Check it with '%s' and do not send a new one: that could pay twice",
-				humanizeError(se.Err), se.PayoutID, state, check),
-		},
+		err: outcomeUnknown(se.Err, "%s — payout %s %s. Check it with '%s' and do not send a new one: that could pay twice",
+			humanizeError(se.Err), se.PayoutID, state, check),
 		steps:    steps,
 		inFlight: true,
 	}

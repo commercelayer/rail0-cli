@@ -24,6 +24,15 @@ ReceiveWithAuthorization payload locally with the same key, so the refund
 funds are pulled from the payee without a prior allowance grant.
 
 .PP
+--reason and --note say why, and are optional. Both are kept by the gateway, not
+on-chain, and BOTH PARTIES can read them: the payer sees them on the refund
+transaction. --reason is one of requested_by_customer, order_cancelled, returned,
+out_of_stock, duplicate, fraudulent, other; --note is at most 255 characters. The
+gateway checks them before anything is signed (422 unknown_refund_reason /
+invalid_refund_note). A re-run that finds the refund already prepared under the
+same --idempotency-key keeps the reason and note it was prepared with.
+
+.PP
 The API returns 202 immediately: broadcasting is not settling. Add -w/--wait to
 block until the operation confirms on-chain (or fails) and exit non-zero if it
 didn't land.
@@ -52,8 +61,16 @@ Pass --private-key (-p): the CLI signs locally and broadcasts in one step.
 	Make a re-run safe: the same key returns the first transaction instead of opening a second
 
 .PP
+\fB--note\fP=""
+	Optional. A short message to the payer, at most 255 characters
+
+.PP
 \fB-p\fP, \fB--private-key\fP=""
 	Caller's secp256k1 private key (0x-prefixed hex); signs and broadcasts in one step
+
+.PP
+\fB--reason\fP=""
+	Optional. Why the refund is made: a code, e.g. returned or duplicate; the payer can read it
 
 .PP
 \fB--timeout\fP=15m0s
@@ -100,6 +117,9 @@ Pass --private-key (-p): the CLI signs locally and broadcasts in one step.
 
   # Partial refund
   rail0 payments refund 0xrail0Id… --amount 0.25 -p @merchant-key --wait
+
+  # Say why (the payer can read both)
+  rail0 payments refund 0xrail0Id… --amount 1.00 --reason returned --note "Size too small" -p @merchant-key
 .EE
 
 

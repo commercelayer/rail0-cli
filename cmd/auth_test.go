@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -144,4 +146,137 @@ func TestRevokeAllDropsOnlyTheRevokedAddressSession(t *testing.T) {
 			}
 		})
 	}
+}
+
+// auth revoke sends the token from --token-file in the BODY of POST /auth/revoke,
+// and removes this machine's session only when the revoked token IS that session.
+func TestAuthRevokeSendsTheTokenAndDropsOnlyAMatchingLocalSession(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		same bool
+		want string
+	}{
+		{"another token", false, "kept"},
+		{"this machine's session", true, "removed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolate(t)
+			isolateTokenStore(t)
+			var gotPath, gotToken string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				var body map[string]string
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				gotToken = body["token"]
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			defer srv.Close()
+			t.Setenv("RAIL0_BASE_URL", srv.URL)
+
+			session := makeJWT(t, map[string]any{"sub": "0x1111111111111111111111111111111111111111", "exp": time.Now().Add(time.Hour).Unix()})
+			if err := saveTokenForTest(session); err != nil {
+				t.Fatal(err)
+			}
+			target := makeJWT(t, map[string]any{"sub": "0x2222222222222222222222222222222222222222", "exp": time.Now().Add(time.Hour).Unix()})
+			if tc.same {
+				target = session
+			}
+			file := filepath.Join(t.TempDir(), "t.jwt")
+			if err := os.WriteFile(file, []byte(target+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			revokeTokenFile = file
+			t.Cleanup(func() { revokeTokenFile = "" })
+
+			out := captureStdout(t, func() {
+				if err := authRevokeCmd.RunE(authRevokeCmd, nil); err != nil {
+					t.Errorf("revoke: %v", err)
+				}
+			})
+			if gotPath != "/auth/revoke" || gotToken != target {
+				t.Fatalf("sent %s with token %q, want /auth/revoke with the file's token", gotPath, gotToken)
+			}
+			if !strings.Contains(out, `"local_session": "`+tc.want+`"`) {
+				t.Errorf("result should report local_session %q, got:\n%s", tc.want, out)
+			}
+			if stored := token.Load(srv.URL) != ""; stored != (tc.want == "kept") {
+				t.Errorf("stored session present = %v, want %v", stored, tc.want == "kept")
+			}
+		})
+	}
+}
+
+// The token never comes from an argument, and empty input is a usage error, not
+// a request that revokes nothing.
+func TestAuthRevokeRefusesArgsAndEmptyInput(t *testing.T) {
+	if err := authRevokeCmd.Args(authRevokeCmd, []string{"eyJ.a.b"}); err == nil {
+		t.Error("a positional token must be refused: it would land in the shell history")
+	}
+	file := filepath.Join(t.TempDir(), "empty")
+	if err := os.WriteFile(file, []byte("  \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readTokenToRevoke(file); err == nil {
+		t.Error("an empty token file must be an error")
+	}
+	// An expired one is still sent: only the shape is checked here.
+	jwt := makeJWT(t, map[string]any{"sub": "0x1", "exp": time.Now().Add(-time.Hour).Unix()})
+	for _, prefix := range []string{"", "Bearer ", "bearer  ", "\n"} {
+		if got, err := readTokenToRevoke(writeTemp(t, prefix+jwt+"\n")); err != nil || got != jwt {
+			t.Errorf("prefix %q: readTokenToRevoke = %q, %v; want the bare JWT", prefix, got, err)
+		}
+	}
+	// The gateway would answer 200 to these while the token inside stays valid.
+	for _, raw := range []string{`"` + jwt + `"`, `{"token":"` + jwt + `"}`, "not a token", "Bearer "} {
+		if _, err := readTokenToRevoke(writeTemp(t, raw)); err == nil {
+			t.Errorf("%.12q… must be refused, not sent", raw)
+		} else if strings.Contains(err.Error(), jwt) {
+			t.Error("the refusal must not echo the token")
+		}
+	}
+}
+
+// A write-mode token minted elsewhere from this machine's session ends that session too.
+func TestMintedFromMatchesTheParentSession(t *testing.T) {
+	session := makeJWT(t, map[string]any{"jti": "s1"})
+	if !mintedFrom(makeJWT(t, map[string]any{"jti": "w1", "sid": "s1"}), session) {
+		t.Error("sid equal to the session's jti must match")
+	}
+	for _, claims := range []map[string]any{{"jti": "w1", "sid": "s2"}, {"jti": "w1"}, {"jti": "w1", "sid": ""}} {
+		if mintedFrom(makeJWT(t, claims), session) || mintedFrom(makeJWT(t, claims), "") {
+			t.Errorf("%v must not match", claims)
+		}
+	}
+}
+
+// A 503 token_store_unavailable means the token is still valid: the command must
+// fail, never print accepted: true.
+func TestAuthRevokeFailsWhenTheGatewayCannotRecordIt(t *testing.T) {
+	isolate(t)
+	isolateTokenStore(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"code":"token_store_unavailable","title":"Service unavailable","detail":"retry"}`))
+	}))
+	defer srv.Close()
+	t.Setenv("RAIL0_BASE_URL", srv.URL)
+	revokeTokenFile = writeTemp(t, makeJWT(t, map[string]any{"jti": "x"}))
+	t.Cleanup(func() { revokeTokenFile = "" })
+
+	var err error
+	out := captureStdout(t, func() { err = authRevokeCmd.RunE(authRevokeCmd, nil) })
+	if err == nil || strings.Contains(out, `"accepted": true`) {
+		t.Fatalf("err = %v, out = %q; want a failure and no accepted: true", err, out)
+	}
+}
+
+func writeTemp(t *testing.T, content string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "tok")
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

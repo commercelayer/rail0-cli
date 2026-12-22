@@ -314,6 +314,7 @@ var errorHints = map[string]string{
 	// minimum_conflict both.
 	"minimum_required":      "state the venue's minimum deposit, from its deposit page: --min-amount <decimal>, or --no-minimum when the venue has none (--min-amount may not be blank)",
 	"minimum_conflict":      "pass the venue's minimum (--min-amount) OR --no-minimum, not both",
+	"minimum_too_high":      "a venue minimum may be at most 100 units of the token (e.g. --min-amount 100.00 for USDC) — check the deposit page again: the minimum is a small figure, and --min-amount is a decimal in token units",
 	"payout_below_minimum":  "the amount is below the destination's minimum deposit — a smaller deposit may be lost at the venue; send at least the minimum ('rail0 payouts destinations get <id>')",
 	"insufficient_balance":  "the wallet does not hold enough of the token after the reserves kept back (refund reserve, and gas reserve on a native-gas chain) — see 'rail0 payouts destinations reserves <id>'; --no-refund-reserve / --no-gas-reserve skip one",
 	"payout_limit_reached":  "too many payouts in the current window — wait and retry",

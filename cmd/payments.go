@@ -1268,6 +1268,20 @@ Pass --private-key (-p): the CLI signs locally and broadcasts in one step.`,
 
 var refundAmount string
 var refundPrivateKey string
+var refundReason string
+var refundNote string
+
+// refundReasons backs shell completion only, like webhookTopics: the gateway validates the
+// code on phase 1, before anything is signed, and its list can grow.
+var refundReasons = []string{
+	string(rail0.RefundReasonRequestedByCustomer),
+	string(rail0.RefundReasonOrderCancelled),
+	string(rail0.RefundReasonReturned),
+	string(rail0.RefundReasonOutOfStock),
+	string(rail0.RefundReasonDuplicate),
+	string(rail0.RefundReasonFraudulent),
+	string(rail0.RefundReasonOther),
+}
 
 var paymentsRefundCmd = &cobra.Command{
 	Use:   "refund <rail0Id>",
@@ -1282,6 +1296,14 @@ less than refundableAmount.
 No separate approval step is needed: the CLI signs the payee's EIP-3009
 ReceiveWithAuthorization payload locally with the same key, so the refund
 funds are pulled from the payee without a prior allowance grant.
+
+--reason and --note say why, and are optional. Both are kept by the gateway, not
+on-chain, and BOTH PARTIES can read them: the payer sees them on the refund
+transaction. --reason is one of requested_by_customer, order_cancelled, returned,
+out_of_stock, duplicate, fraudulent, other; --note is at most 255 characters. The
+gateway checks them before anything is signed (422 unknown_refund_reason /
+invalid_refund_note). A re-run that finds the refund already prepared under the
+same --idempotency-key keeps the reason and note it was prepared with.
 
 The API returns 202 immediately: broadcasting is not settling. Add -w/--wait to
 block until the operation confirms on-chain (or fails) and exit non-zero if it
@@ -1298,7 +1320,10 @@ Pass --private-key (-p): the CLI signs locally and broadcasts in one step.`,
   rail0 payments refund 0xrail0Id… --amount 1.00 -p @merchant-key --wait
 
   # Partial refund
-  rail0 payments refund 0xrail0Id… --amount 0.25 -p @merchant-key --wait`,
+  rail0 payments refund 0xrail0Id… --amount 0.25 -p @merchant-key --wait
+
+  # Say why (the payer can read both)
+  rail0 payments refund 0xrail0Id… --amount 1.00 --reason returned --note "Size too small" -p @merchant-key`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		signingKey, err := signingKeyOrPrompt(refundPrivateKey)
@@ -1325,6 +1350,10 @@ Pass --private-key (-p): the CLI signs locally and broadcasts in one step.`,
 		if err := confirmDestructive(fmt.Sprintf("Refund payment %s? This sends funds back to the payer.", shortID(rail0Id))); err != nil {
 			return err
 		}
+		// Sent on both phases: the first is where a bad one is refused, before the payee
+		// signs anything; the second is the one the gateway stores.
+		reason := rail0.RefundReason(strings.TrimSpace(refundReason))
+		note := strings.TrimSpace(refundNote)
 		return ui.RunAPIWithMessage(actionLabel("Refunding…"), func() (any, error) {
 			// Phase 1: get the EIP-712 ReceiveWithAuthorization signing payload.
 			// Omitting the signature returns a Transaction whose SigningPayload is set.
@@ -1336,7 +1365,9 @@ Pass --private-key (-p): the CLI signs locally and broadcasts in one step.`,
 			// so a re-run whose refund already went out gets the ORIGINAL transaction
 			// here instead of a fresh signing payload — which would otherwise be
 			// signed, only for phase 2 to hand back that same row anyway.
-			phase1, err := prepareOp(ctx, client, rail0Id, rail0.OpRefund, rail0.PrepareRequest{Amount: refundAmount})
+			phase1, err := prepareOp(ctx, client, rail0Id, rail0.OpRefund, rail0.PrepareRequest{
+				Amount: refundAmount, Reason: reason, Note: note,
+			})
 			if err != nil {
 				return nil, err
 			}
@@ -1386,6 +1417,8 @@ Pass --private-key (-p): the CLI signs locally and broadcasts in one step.`,
 			phase2, err := prepareOp(ctx, client, rail0Id, rail0.OpRefund, rail0.PrepareRequest{
 				Amount:    refundAmount,
 				Signature: signature,
+				Reason:    reason,
+				Note:      note,
 			})
 			if err != nil {
 				return nil, fmt.Errorf("refund prepare phase 2: %w", err)
@@ -1715,6 +1748,11 @@ func init() {
 	// payments refund
 	paymentsRefundCmd.Flags().StringVarP(&refundAmount, "amount", "a", "",
 		"Amount to refund as a decimal in token units (e.g. 1.00); > 0 and ≤ refundable")
+	paymentsRefundCmd.Flags().StringVar(&refundReason, "reason", "",
+		"Optional. Why the refund is made: a code, e.g. returned or duplicate; the payer can read it")
+	paymentsRefundCmd.Flags().StringVar(&refundNote, "note", "",
+		"Optional. A short message to the payer, at most 255 characters")
+	_ = paymentsRefundCmd.RegisterFlagCompletionFunc("reason", fixedCompletions(refundReasons...))
 	addSigningFlags(paymentsRefundCmd, &refundPrivateKey)
 	addWaitFlags(paymentsRefundCmd)
 	addYesFlag(paymentsRefundCmd)

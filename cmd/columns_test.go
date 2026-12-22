@@ -73,7 +73,7 @@ func TestColumnSetsAreWellFormed(t *testing.T) {
 	sets := map[string][]ui.Column{
 		"payments": paymentColumns, "transactions": transactionColumns, "history": historyColumns,
 		"disputes": disputeColumns, "account disputes": accountDisputeColumns, "wallets": walletColumns,
-		"webhooks": webhookColumns, "event callbacks": eventCallbackColumns, "chains": chainColumns,
+		"webhooks": webhookColumns, "event callbacks": eventCallbackColumns, "events": eventColumns, "chains": chainColumns,
 	}
 	for name, cols := range sets {
 		seen := map[string]bool{}

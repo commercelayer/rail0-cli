@@ -258,6 +258,17 @@ decimals.`,
 		if err != nil {
 			return err
 		}
+		// @name resolves like on every address flag, and anything that is not an address is
+		// refused: the gateway compares these as plain text, so an unresolved alias or a
+		// token symbol matched nothing and read as "no payments".
+		for _, f := range []struct {
+			name string
+			dst  *string
+		}{{"payer", &paymentsListPayer}, {"payee", &paymentsListPayee}, {"token", &paymentsListToken}} {
+			if *f.dst, err = addressFilter(f.name, *f.dst); err != nil {
+				return err
+			}
+		}
 		// The gateway filters in base units; these flags now take decimals like every
 		// other --amount in the CLI, so they are converted here.
 		minAmount, maxAmount, err := amountFilters(ctx, paymentsListMinAmount, paymentsListMaxAmount,
@@ -567,7 +578,7 @@ chain/token defaults: set "mode": "charge" in the file rather than passing -C.`,
 			}
 			created, err := client.Payments.Create(ctx, req, idemKey)
 			if err != nil {
-				return nil, err
+				return nil, createOutcomeError(idemKey, err)
 			}
 			// Check the payment AND its authorization against what was ASKED FOR
 			// before signing. Everything on the right-hand side here came from the
@@ -616,8 +627,12 @@ chain/token defaults: set "mode": "charge" in the file rather than passing -C.`,
 			if err != nil {
 				return nil, err
 			}
-			return client.Payments.Sign(ctx, created.ID,
+			signed, err := client.Payments.Sign(ctx, created.ID,
 				rail0.PayerSignatureRequest{Signature: sig})
+			if err != nil {
+				return nil, signOutcomeError(created, idemKey, err)
+			}
+			return signed, nil
 		})
 	},
 }
@@ -1679,9 +1694,9 @@ func init() {
 	paymentsListCmd.Flags().StringSliceVar(&paymentsListStatuses, "status", nil,
 		"Filter by payment status; repeat or comma-separate for any of several (e.g. authorized,partially_captured)")
 	paymentsListCmd.Flags().StringVar(&paymentsListMode, "mode", "", "Filter by mode (authorize or charge)")
-	paymentsListCmd.Flags().StringVar(&paymentsListPayer, "payer", "", "Filter by payer address")
-	paymentsListCmd.Flags().StringVar(&paymentsListPayee, "payee", "", "Filter by payee address")
-	paymentsListCmd.Flags().StringVar(&paymentsListToken, "token", "", "Filter by token address")
+	paymentsListCmd.Flags().StringVar(&paymentsListPayer, "payer", "", "Filter by payer: a 0x address, or @name from 'rail0 aliases'")
+	paymentsListCmd.Flags().StringVar(&paymentsListPayee, "payee", "", "Filter by payee: a 0x address, or @name from 'rail0 aliases'")
+	paymentsListCmd.Flags().StringVar(&paymentsListToken, "token", "", "Filter by token contract address ('rail0 tokens' lists them)")
 	addChainFlag(paymentsListCmd, &paymentsListChainID, "", "Filter by chain")
 	paymentsListCmd.Flags().BoolVar(&paymentsListDisputed, "disputed", false, "Filter by whether an open dispute exists")
 	paymentsListCmd.Flags().StringVar(&paymentsListMinAmount, "min-amount", "",

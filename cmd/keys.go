@@ -106,7 +106,16 @@ enumerated — which is exactly why the name index exists.`,
 		// one thing in this tool that cannot be re-derived, so it refuses rather than
 		// prompting: an interactive "overwrite? [y/N]" is exactly the prompt someone
 		// answers by reflex. (#70)
-		if orphaned, err := keyring.Get(keyringService, name); err == nil && orphaned != "" {
+		//
+		// Only "no such entry" clears the way. Any other failure (a locked keychain, an
+		// unlock dialog cancelled) says nothing about what is there, and the write can
+		// succeed a moment later, once unlocked, over the key that could not be seen.
+		orphaned, err := keyring.Get(keyringService, name)
+		if err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			return fmt.Errorf("could not check the OS keychain for an existing key named %q, so nothing was saved "+
+				"(unlock the keychain and run the command again): %w", name, err)
+		}
+		if orphaned != "" {
 			return fmt.Errorf(
 				"the OS keychain already holds a key named %q, even though it is not in the local index "+
 					"(a deleted or copied config.yaml does this).\n"+
@@ -161,8 +170,12 @@ var keysRemoveCmd = &cobra.Command{
 		// exists), so this is the only way to clear one.
 		indexed := slices.Contains(cfg.Keys, name)
 		if !indexed {
-			if _, kerr := keyring.Get(keyringService, name); kerr != nil {
+			_, kerr := keyring.Get(keyringService, name)
+			if errors.Is(kerr, keyring.ErrNotFound) {
 				return fmt.Errorf("unknown key %q", name)
+			}
+			if kerr != nil {
+				return fmt.Errorf("could not read the OS keychain: %w", kerr)
 			}
 		}
 

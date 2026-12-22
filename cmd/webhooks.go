@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 
 	rail0 "github.com/commercelayer/rail0-go"
 	"github.com/rail0/cli/internal/ui"
@@ -219,15 +220,48 @@ payload per call; skipping step 3 makes the replay drop silently.`,
 	Example: `  rail0 webhooks update whk_abc123 --callback-url https://example.com/new`,
 	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		req := rail0.UpdateWebhookRequest{
-			Name:        webhooksUpdateName,
-			CallbackURL: webhooksUpdateURL,
-			Topics:      webhooksUpdateTopics,
+		req, err := webhookUpdateRequest(cmd)
+		if err != nil {
+			return err
 		}
 		return ui.RunAPI(func() (any, error) {
 			return newClient().Webhooks.Update(context.Background(), args[0], req)
 		})
 	},
+}
+
+// webhookUpdateRequest builds the PATCH from the flags that were PASSED. A blank value is
+// refused rather than dropped (`--topic "$TOPICS"` with the variable unset): the request
+// leaves blanks out, so the gateway answered 200 with the webhook unchanged and the
+// command read as done. Same rule as `account update`.
+func webhookUpdateRequest(cmd *cobra.Command) (rail0.UpdateWebhookRequest, error) {
+	var req rail0.UpdateWebhookRequest
+	changed := cmd.Flags().Changed
+	if changed("name") {
+		if req.Name = strings.TrimSpace(webhooksUpdateName); req.Name == "" {
+			return req, usagef("--name cannot be empty")
+		}
+	}
+	if changed("callback-url") {
+		if req.CallbackURL = strings.TrimSpace(webhooksUpdateURL); req.CallbackURL == "" {
+			return req, usagef("--callback-url cannot be empty")
+		}
+	}
+	if changed("topic") {
+		for _, t := range webhooksUpdateTopics {
+			if t = strings.TrimSpace(t); t == "" {
+				return req, usagef("--topic cannot be empty")
+			}
+			req.Topics = append(req.Topics, t)
+		}
+		if len(req.Topics) == 0 {
+			return req, usagef("--topic cannot be empty")
+		}
+	}
+	if req.Name == "" && req.CallbackURL == "" && len(req.Topics) == 0 {
+		return req, usagef("nothing to update: pass --name, --callback-url and/or --topic")
+	}
+	return req, nil
 }
 
 // ── webhooks enable / disable / rotate-secret / reset-circuit ─────────────────────

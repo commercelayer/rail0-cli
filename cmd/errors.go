@@ -3,7 +3,9 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
+	"os"
 	"strings"
 	"syscall"
 	"time"
@@ -31,7 +33,8 @@ func humanizeErrorFor(cmd *cobra.Command, err error) error {
 	}
 	// A give-up quotes the last transport error it saw; that text must not be
 	// mistaken for the error itself. See ErrWaitGaveUp.
-	if errors.Is(err, ErrWaitGaveUp) || errors.Is(err, ErrOutcomeUnknown) {
+	var explained *explainedError
+	if errors.Is(err, ErrWaitGaveUp) || errors.As(err, &explained) {
 		return err
 	}
 	base := resolveBaseURL()
@@ -153,6 +156,22 @@ func neverReachedGateway(err error) bool {
 	return strings.Contains(s, "connection refused") || strings.Contains(s, "no such host")
 }
 
+// isLocalFileError reports a failure of this machine's own files: an unreadable config, a
+// full disk. Every one of them wraps a syscall.Errno, which has the methods of net.Error,
+// so without this test they exited 9 and read as "network, no response" — and a script
+// that retries on 9 looped on a permission. A socket error carries a *net.OpError (its
+// own *os.SyscallError included) and stays a network one.
+func isLocalFileError(err error) bool {
+	var op *net.OpError
+	if errors.As(err, &op) {
+		return false
+	}
+	var path *fs.PathError
+	var link *os.LinkError
+	var call *os.SyscallError
+	return errors.As(err, &path) || errors.As(err, &link) || errors.As(err, &call)
+}
+
 func isTimeout(err error) bool {
 	var ne net.Error
 	return errors.As(err, &ne) && ne.Timeout()
@@ -270,7 +289,7 @@ var errorHints = map[string]string{
 	"not_the_payee": "only the merchant (payee) can do this — 'rail0 auth login' with the payee's key",
 	"not_the_payer": "only the buyer (payer) can do this — 'rail0 auth login' with the payer's key",
 	// deactivation and account scoping: the session is fine, the thing it acts for is not
-	"account_deactivated": "the merchant account is deactivated — reads, void, release and refund still work; new payments, authorize, charge, capture and every payout or payout-destination change need an operator to reactivate it",
+	"account_deactivated": "the merchant account is deactivated — reads, capture, void, release and refund still work; new payments, authorize, charge and every payout or payout-destination change need an operator to reactivate it",
 	// A deactivated session wallet cannot write, with one exception (gateway#439): its
 	// own session may switch it back on when its owner switched it off. Another wallet's
 	// session cannot (gateway#411), and an operator's switch-off is the operator's to lift.
@@ -449,6 +468,9 @@ func exitCode(err error) int {
 		case apiErr.Status >= 500:
 			return 8
 		}
+	}
+	if isLocalFileError(err) {
+		return 1
 	}
 	// Transport-level failure (no usable HTTP response). Mirror humanizeError's
 	// detection, including the string fallbacks — the SDK wraps some network

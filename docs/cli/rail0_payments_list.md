@@ -72,8 +72,8 @@ rail0 payments list [flags]
       --mode string                Filter by mode (authorize or charge)
       --operation string           Only payments with at least one transaction of this operation (e.g. dispute, refund)
       --page int                   Page number (1-based)
-      --payee string               Filter by payee address
-      --payer string               Filter by payer address
+      --payee string               Filter by payee: a 0x address, or @name from 'rail0 aliases'
+      --payer string               Filter by payer: a 0x address, or @name from 'rail0 aliases'
       --per-page int               Results per page
       --rail0-id string            Filter by the logical on-chain payment id (0x…)
       --reference string           Filter by the payment's identifier in the merchant's own system (exact)
@@ -81,7 +81,7 @@ rail0 payments list [flags]
       --scope string               mine (default): your wallet's payments; all: every payment on the gateway (admin only)
       --sort string                Sort fields (e.g. -created_at,amount)
       --status strings             Filter by payment status; repeat or comma-separate for any of several (e.g. authorized,partially_captured)
-      --token string               Filter by token address
+      --token string               Filter by token contract address ('rail0 tokens' lists them)
 ```
 
 ### Options inherited from parent commands

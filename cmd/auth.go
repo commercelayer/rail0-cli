@@ -114,6 +114,9 @@ add'), or omit it to fall back to the RAIL0_PRIVATE_KEY environment variable.`,
 		if err != nil {
 			return err
 		}
+		if strings.TrimSpace(authResp.Token) == "" {
+			return errNoSessionToken
+		}
 		// An operator's key in agent mode: the session is revoked and not stored, and
 		// the session already stored, if any, is left as it was.
 		if authResp.Admin && agentMode() {
@@ -139,6 +142,10 @@ add'), or omit it to fall back to the RAIL0_PRIVATE_KEY environment variable.`,
 		return ui.RunAPI(func() (any, error) { return summary, nil })
 	},
 }
+
+// errNoSessionToken is a sign-in answered without a token: not a session, and never a
+// reason to touch the one already stored.
+var errNoSessionToken = errors.New("sign-in failed: the gateway answered without a session token")
 
 // tokenSaveFailureNotice is what `auth login` prints when the session could not be
 // persisted. Extracted so the one property that matters here is testable: the raw

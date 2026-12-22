@@ -159,6 +159,17 @@ type nextStepError struct {
 func (e *nextStepError) Error() string { return e.err.Error() }
 func (e *nextStepError) Unwrap() error { return e.err }
 
+// reportError is a failure whose answer is a report worth reading, such as the health of a
+// gateway that is down. Agent mode prints one line whatever happens, so the report goes in
+// that line, as "data" beside "error"; the other modes print it before failing.
+type reportError struct {
+	err    error
+	report any
+}
+
+func (e *reportError) Error() string { return e.err.Error() }
+func (e *reportError) Unwrap() error { return e.err }
+
 // cobraUsagePrefixes are the starts of the errors cobra and pflag return for a malformed
 // command line. They are plain errors, not types, so they are recognised by text; flag
 // errors are also wrapped as usageError by the root's FlagErrorFunc.
@@ -216,7 +227,7 @@ func markUsageErrors(cmd *cobra.Command) {
 // ui.FatalAgent adds:
 //
 //	{"error":{"code","message","exit_code","http_status"?,"reason"?,"hint"?,
-//	          "retry_after_s"?,"retryable","in_flight","idempotency_key"?},"next_steps"?:[…]}
+//	          "retry_after_s"?,"retryable","in_flight","idempotency_key"?},"data"?:…,"next_steps"?:[…]}
 //
 // code is the gateway's machine code when the gateway answered, else one of this CLI's:
 // usage_error (or the usageError's own code), aborted, wait_timeout, outcome_unknown, network_error,
@@ -254,6 +265,10 @@ func agentErrorPayload(cmd *cobra.Command, err error, code int) map[string]any {
 		}
 	}
 	out := map[string]any{"error": e}
+	var re *reportError
+	if errors.As(err, &re) {
+		out["data"] = re.report
+	}
 	var steps []string
 	var ns *nextStepError
 	if errors.As(err, &ns) {
@@ -264,7 +279,8 @@ func agentErrorPayload(cmd *cobra.Command, err error, code int) map[string]any {
 			e["in_flight"], e["retryable"] = true, false
 		}
 		if ns.idempotencyKey != "" {
-			e["idempotency_key"] = ns.idempotencyKey
+			// The identical command would run under another key: not the one to repeat.
+			e["idempotency_key"], e["retryable"] = ns.idempotencyKey, false
 		}
 	}
 	if code == 3 {

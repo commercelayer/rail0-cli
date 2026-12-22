@@ -1001,6 +1001,33 @@ rail0 auth logout
 rail0 auth logout --json | jq -r .session
 ```
 
+#### `auth revoke`
+
+Revoke a token you hold **elsewhere** — kept by a script, a backend, another machine,
+or found in a log — like Commerce Layer's token revocation (RFC 7009). `auth logout`
+cannot reach it (it revokes the token stored here) and `auth revoke-all` needs the
+address's key; this revokes exactly the token you give it, and the token itself is
+the proof, so no session or key is needed. The gateway refuses it from then on, and a
+write-mode token also ends the session it was minted from.
+
+The token is never an argument, so it stays out of the shell history and the process
+list: it is read from a hidden prompt, or from `--token-file` (a path, or `-` for
+stdin; agent mode requires the flag).
+
+```sh
+rail0 auth revoke
+rail0 auth revoke --token-file ./leaked.jwt
+pbpaste | rail0 auth revoke --token-file -
+```
+
+Input that is not a bare JWT (quoted, or inside JSON) is refused before anything is
+sent. The gateway answers the same for an expired, already-revoked or **foreign** token,
+so the result says `accepted: true`, not that a live token was ended: check that the
+current gateway is the one that issued it. On `token_store_unavailable` the revocation
+could not be recorded and the token is still valid — retry. `local_session` is `removed`
+when the token was this machine's session (or a write-mode token of it) for the current
+gateway, otherwise `kept` or `none`.
+
 #### `auth revoke-all`
 
 End **every** session of an address: the ones on this machine, on other machines,

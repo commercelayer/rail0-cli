@@ -9,7 +9,7 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	charm.land/log/v2 v2.0.1
 	github.com/charmbracelet/x/term v0.2.2
-	github.com/commercelayer/rail0-go v1.13.0
+	github.com/commercelayer/rail0-go v1.12.1-0.20261222182711-72f117ceea29
 	github.com/ethereum/go-ethereum v1.17.11
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10

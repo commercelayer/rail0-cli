@@ -87,6 +87,13 @@ needs a **new** key — the old one can only bring the failed attempt back. The 
 a different amount is refused `422 idempotency_key_reused`, so a key you forgot to
 rotate is reported rather than silently honoured. Keys are scoped to the payment.
 
+Without the flag the CLI sends a fresh key per run, so deliberate partial captures or
+refunds stay separate. When a signed operation gets no usable answer (a timeout, a cut
+connection, a 5xx) the command exits `11` and prints that key inside the re-run to use:
+run **that** command, not the original one. A key added only to the re-run protects
+nothing when the first attempt was sent under another. A process killed while the
+request is out prints nothing, so a script should still pass a key of its own.
+
 ## Contents
 
 - [Download and install](#download-and-install) — direct links for every platform
@@ -529,7 +536,7 @@ Exit codes distinguish the failure class:
 | `8` | gateway error (5xx) |
 | `9` | network: no response |
 | `10` | rate-limited (429) |
-| `11` | in flight: a `--wait` ran out of time — even when its last poll hit a network error. The operation may still settle: check it, never repeat it |
+| `11` | in flight: a `--wait` ran out of time — even when its last poll hit a network error — or a signed operation was sent and got no usable answer. It may still settle: check it, never repeat it as it was |
 | `130` | cancelled by the user |
 
 `2` and `11` are new in this release: before, both exited `1`, and a 400 exited `1`
@@ -2001,6 +2008,8 @@ Prepare → verify → sign → submit in one step, with the destination wallet'
 
 The result is the payout, `submitted` with its `transaction_hash` (`-q` prints the hash); it turns `confirmed` once its block is final. A node refusal (502) leaves it `pending` and signed: `payouts resend <id>`.
 
+**If the submit's answer is lost** (a timeout, a cut connection, a 5xx) the CLI reads the payout back before answering: one that went out is reported as the success it is; one never signed fails as before, and sending again is safe; one signed but not yet broadcast, or that cannot be read, exits `11` with its id. Then use `payouts get <id>` or `payouts resend <id>`, never a new `send`: payouts take no idempotency key, so a new one can pay twice.
+
 **`-w/--wait`** (also on `submit` and `resend`) keeps polling the payout instead, on the same loop as the payment waits: the result is the payout once `confirmed`, and a `failed` one exits `1` with its `error_code`/`error_detail` (for `submission_timeout` and `dropped`, which are not final, the message names `report-hash`). A payout is `confirmed` only at the chain's finality, so the wait can run past the first receipt. `--timeout` follows the [payment actions' convention](#payee--action-commands): unset, 10× the chain's measured p90 settlement kept within `5m`–`15m`. A wait that runs out exits `11` — the transfer may still be in flight: check it with `payouts get <id>`, never send it again. Progress goes to stderr (every ~10s off a terminal); `--json`, `-q` and `--agent` behave as on the payment waits.
 
 ```sh
@@ -2666,7 +2675,7 @@ call, or once with `RAIL0_AGENT=1` in the agent's environment.
   `usage_error`, `missing_private_key`, `invalid_chain`, `flag_conflict`,
   `confirmation_required`, `minimum_required`, `minimum_conflict`, `label_required`,
   `unavailable_in_agent_mode`, `interactive_only`, `not_logged_in`, `session_expired`,
-  `account_required`, `write_mode_required`, `operator_session`, `exposure_not_acknowledged`, `aborted`, `wait_timeout`, `network_error`,
+  `account_required`, `write_mode_required`, `operator_session`, `exposure_not_acknowledged`, `aborted`, `wait_timeout`, `outcome_unknown`, `network_error`,
   `cli_error` (`rail0 --agent help` prints this list, with the exit codes).
   A mistake in the call (a flag or an argument that is wrong, missing or in conflict,
   a key that is not a key) is `usage_error`, exit `2`: fix the call. No usable stored
@@ -2679,6 +2688,8 @@ call, or once with `RAIL0_AGENT=1` in the agent's environment.
   refused). A `network_error` that is a timeout stays `false`: the request may have
   arrived, so repeat a fund-moving command only with its `--idempotency-key`. `in_flight`
   true means an on-chain operation may still be running: run `next_steps`, do not repeat it.
+  `outcome_unknown` (exit `11`) is a signed operation whose answer was lost; for a payment
+  operation `idempotency_key` is the key a re-run must carry, as in the second `next_steps`.
   `reason` carries the gateway's sub-cause when there is one.
 - **stderr: JSON Lines events only**, e.g. `{"event":"signed_in","address":"0x…","stored":true,"message":"Signed in as 0x…"}`,
   `{"event":"progress","message":"waiting… 30s elapsed of 10m0s"}`,

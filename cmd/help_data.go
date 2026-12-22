@@ -55,7 +55,7 @@ var exitCodeMeanings = []struct {
 	{8, "gateway error (5xx)"},
 	{9, "network: no response from the gateway"},
 	{ExitCodeRateLimited, "rate limited (429): the same command later is the right move"},
-	{ExitCodeInFlight, "in flight: a --wait ran out of time; check the payment, never repeat the operation"},
+	{ExitCodeInFlight, "in flight: a --wait ran out of time, or a signed operation got no usable answer; check it, never repeat it as it was"},
 	{ExitCodeAborted, "cancelled by the user"},
 }
 
@@ -66,7 +66,7 @@ var cliErrorCodes = []string{
 	"usage_error", "missing_private_key", "invalid_chain", "flag_conflict",
 	"confirmation_required", "minimum_required", "minimum_conflict", "label_required",
 	"unavailable_in_agent_mode", "interactive_only", "not_logged_in", "session_expired",
-	"account_required", "write_mode_required", "operator_session", "exposure_not_acknowledged", "aborted", "wait_timeout", "network_error", "cli_error",
+	"account_required", "write_mode_required", "operator_session", "exposure_not_acknowledged", "aborted", "wait_timeout", "outcome_unknown", "network_error", "cli_error",
 }
 
 // extraEnvironment are the variables read outside the config layer (configKeys carries

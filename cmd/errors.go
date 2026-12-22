@@ -31,7 +31,7 @@ func humanizeErrorFor(cmd *cobra.Command, err error) error {
 	}
 	// A give-up quotes the last transport error it saw; that text must not be
 	// mistaken for the error itself. See ErrWaitGaveUp.
-	if errors.Is(err, ErrWaitGaveUp) {
+	if errors.Is(err, ErrWaitGaveUp) || errors.Is(err, ErrOutcomeUnknown) {
 		return err
 	}
 	base := resolveBaseURL()
@@ -399,7 +399,8 @@ const ExitCodeRateLimited = 10
 // rather than "the operation failed".
 const ExitCodeUsage = 2
 
-// ExitCodeInFlight is the status for a --wait (or 'payments wait') that ran out of time.
+// ExitCodeInFlight is the status for a --wait (or 'payments wait') that ran out of time,
+// and for a signed operation whose submit got no usable answer (ErrOutcomeUnknown).
 // The operation may still settle on-chain, so this must read neither as a failure (1)
 // nor as "nothing happened, safe to retry" (9): check the payment, never repeat it.
 const ExitCodeInFlight = 11
@@ -407,7 +408,7 @@ const ExitCodeInFlight = 11
 // exitCode maps an error to a distinct process exit status so scripts can branch
 // on the class of failure: 2 usage, 3 auth, 4 forbidden, 5 not-found, 6 conflict,
 // 7 rejected (400/422), 8 upstream (5xx), 9 network, 10 rate-limited,
-// 11 in flight (a --wait that gave up), 130 user-cancelled, 1 otherwise.
+// 11 in flight (a --wait that gave up, a submit whose answer was lost), 130 user-cancelled, 1 otherwise.
 func exitCode(err error) int {
 	// Checked before the API/transport classification: a cancellation is not a
 	// failure of the request, and may not even have made one.
@@ -416,7 +417,7 @@ func exitCode(err error) int {
 	}
 	// Not a network failure, whatever read error the message quotes: the operation
 	// may be in flight, so this must never read as "safe to retry" (9).
-	if errors.Is(err, ErrWaitGaveUp) {
+	if errors.Is(err, ErrWaitGaveUp) || errors.Is(err, ErrOutcomeUnknown) {
 		return ExitCodeInFlight
 	}
 	if isUsageError(err) {

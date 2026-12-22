@@ -731,7 +731,7 @@ func addSigningFlags(cmd *cobra.Command, privateKey *string) {
 	cmd.Flags().StringVar(privateKey, "pk", "", "Alias for --private-key")
 	_ = cmd.Flags().MarkHidden("pk")
 	cmd.Flags().StringVar(&idempotencyKey, "idempotency-key", "",
-		"Make a re-run safe: the same key returns the first transaction instead of opening a second")
+		"Make a re-run safe: the same key returns the first transaction instead of opening a second (default: a fresh one per run, shown when the outcome is unknown)")
 }
 
 // idempotencyKey is --idempotency-key, shared by every on-chain operation because
@@ -745,15 +745,16 @@ func addSigningFlags(cmd *cobra.Command, privateKey *string) {
 // moves twice. With a key it returns the first transaction and nothing moves.
 var idempotencyKey string
 
-// prepareOp routes a prepare through the SDK's keyed variant when --idempotency-key was
-// given, and through the plain one otherwise, so an un-keyed run is byte-for-byte what it
-// was. One helper rather than a branch at each call site: nine of them, and the one that
-// got it wrong would be the one nobody tested.
+// prepareOp prepares an operation under this run's idempotency key: the caller's, or one
+// minted for the run (operationKey says why a key always goes out). One helper rather
+// than a key at each call site: nine of them, and the one that got it wrong would be the
+// one nobody tested.
 func prepareOp(ctx context.Context, client *rail0.Client, id rail0.Bytes32, op string, req ...rail0.PrepareRequest) (*rail0.Transaction, error) {
-	if idempotencyKey != "" {
-		return client.Payments.PrepareWithKey(ctx, id, op, idempotencyKey, req...)
+	key, err := operationKey()
+	if err != nil {
+		return nil, err
 	}
-	return client.Payments.Prepare(ctx, id, op, req...)
+	return client.Payments.PrepareWithKey(ctx, id, op, key, req...)
 }
 
 // resolveSigningKey determines the private key to sign with.
@@ -1503,7 +1504,11 @@ Pass --private-key (-p): the CLI signs locally with the payer key and broadcasts
 			if err != nil {
 				return nil, err
 			}
-			prep, err := client.Payments.DisputePrepareWithKey(ctx, rail0Id, idempotencyKey, reason)
+			key, err := operationKey()
+			if err != nil {
+				return nil, err
+			}
+			prep, err := client.Payments.DisputePrepareWithKey(ctx, rail0Id, key, reason)
 			if err != nil {
 				return nil, err
 			}
@@ -1581,7 +1586,11 @@ Pass --private-key (-p): the CLI signs locally with the payer key and broadcasts
 			if err != nil {
 				return nil, err
 			}
-			prep, err := client.Payments.CloseDisputePrepareWithKey(ctx, rail0Id, idempotencyKey, reason)
+			key, err := operationKey()
+			if err != nil {
+				return nil, err
+			}
+			prep, err := client.Payments.CloseDisputePrepareWithKey(ctx, rail0Id, key, reason)
 			if err != nil {
 				return nil, err
 			}

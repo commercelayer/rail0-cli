@@ -329,7 +329,7 @@ func submitThenWait(ctx context.Context, client *rail0.Client, rail0Id string, c
 ) (any, error) {
 	res, err := submit()
 	if err != nil {
-		return nil, err
+		return nil, submitOutcomeError(rail0Id, op, err)
 	}
 	if !waitFlag {
 		return res, nil

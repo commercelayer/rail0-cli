@@ -152,6 +152,8 @@ type nextStepError struct {
 	err      error
 	steps    []string
 	inFlight bool
+	// idempotencyKey is the key a safe re-run must carry, when there is one.
+	idempotencyKey string
 }
 
 func (e *nextStepError) Error() string { return e.err.Error() }
@@ -214,10 +216,10 @@ func markUsageErrors(cmd *cobra.Command) {
 // ui.FatalAgent adds:
 //
 //	{"error":{"code","message","exit_code","http_status"?,"reason"?,"hint"?,
-//	          "retry_after_s"?,"retryable","in_flight"},"next_steps"?:[…]}
+//	          "retry_after_s"?,"retryable","in_flight","idempotency_key"?},"next_steps"?:[…]}
 //
 // code is the gateway's machine code when the gateway answered, else one of this CLI's:
-// usage_error (or the usageError's own code), aborted, wait_timeout, network_error,
+// usage_error (or the usageError's own code), aborted, wait_timeout, outcome_unknown, network_error,
 // cli_error. message is the same text a person would read. retryable is true only where
 // running the identical command again is the right move: a 429, a gateway code that
 // says nothing was submitted, or a gateway that was never reached (neverReachedGateway).
@@ -257,7 +259,12 @@ func agentErrorPayload(cmd *cobra.Command, err error, code int) map[string]any {
 	if errors.As(err, &ns) {
 		steps = append(steps, ns.steps...)
 		if ns.inFlight {
-			e["in_flight"] = true
+			// Never both: what may be running must not be repeated as is, whatever the
+			// gateway's code says about requests in general.
+			e["in_flight"], e["retryable"] = true, false
+		}
+		if ns.idempotencyKey != "" {
+			e["idempotency_key"] = ns.idempotencyKey
 		}
 	}
 	if code == 3 {
@@ -278,6 +285,11 @@ func agentErrorCode(err error, code int) string {
 	var se *sessionError
 	if errors.As(err, &se) && se.Code != "" {
 		return se.Code
+	}
+	// Before the gateway's code: that names why the answer was lost, not what the caller
+	// must do about it (http_status and hint still carry it).
+	if errors.Is(err, ErrOutcomeUnknown) {
+		return "outcome_unknown"
 	}
 	var apiErr *rail0.APIError
 	if errors.As(err, &apiErr) && apiErr.Code != "" {

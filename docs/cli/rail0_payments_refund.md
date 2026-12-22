@@ -57,7 +57,7 @@ rail0 payments refund <rail0Id> [flags]
 ```
   -a, --amount string            Amount to refund as a decimal in token units (e.g. 1.00); > 0 and ≤ refundable
   -h, --help                     help for refund
-      --idempotency-key string   Make a re-run safe: the same key returns the first transaction instead of opening a second
+      --idempotency-key string   Make a re-run safe: the same key returns the first transaction instead of opening a second (default: a fresh one per run, shown when the outcome is unknown)
       --note string              Optional. A short message to the payer, at most 255 characters
   -p, --private-key string       Caller's secp256k1 private key (0x-prefixed hex); signs and broadcasts in one step
       --reason string            Optional. Why the refund is made: a code, e.g. returned or duplicate; the payer can read it

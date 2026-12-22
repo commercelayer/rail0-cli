@@ -43,7 +43,7 @@ rail0 payments capture <rail0Id> [flags]
 ```
   -a, --amount string            Amount to capture as a decimal in token units (e.g. 1.00); > 0 and ≤ the last confirmed capturable
   -h, --help                     help for capture
-      --idempotency-key string   Make a re-run safe: the same key returns the first transaction instead of opening a second
+      --idempotency-key string   Make a re-run safe: the same key returns the first transaction instead of opening a second (default: a fresh one per run, shown when the outcome is unknown)
   -p, --private-key string       Caller's secp256k1 private key (0x-prefixed hex); signs and broadcasts in one step
       --timeout duration         Max time to wait when --wait is set; unset, 10× the chain's measured p90 settlement, kept within 5m–15m (default 15m0s)
   -w, --wait                     Block until the operation confirms on-chain (or fails)

@@ -123,7 +123,7 @@ func openBrowser(target string) error {
 func validateAdminURL(v string) error {
 	u, err := url.Parse(v)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return usagef("admin-url must be an http(s) URL, e.g. https://rail0-admin-staging.fly.dev (got %q)", v)
+		return usagef("admin-url must be an http(s) URL, e.g. https://app.stg.rail0.xyz (got %q)", v)
 	}
 	return nil
 }

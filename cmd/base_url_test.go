@@ -14,7 +14,7 @@ func TestValidateBaseURL(t *testing.T) {
 	}{
 		// Accepted.
 		{"https production", "https://api.rail0.xyz", ""},
-		{"https with port", "https://rail0-gateway-staging.fly.dev:8443", ""},
+		{"https with port", "https://api.stg.rail0.xyz:8443", ""},
 		{"http localhost is the dev default", "http://localhost:9292", ""},
 		{"http 127.0.0.1", "http://127.0.0.1:9292", ""},
 		{"http IPv6 loopback", "http://[::1]:9292", ""},

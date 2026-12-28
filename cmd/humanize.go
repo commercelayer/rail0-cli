@@ -195,6 +195,7 @@ type paymentView struct {
 type transactionView struct {
 	*rail0.Transaction
 	AmountHuman string `json:"amount_human,omitempty"`
+	chainID     int    // the payment's, for the explorer link; not part of the result
 }
 
 // humanizeTransactions gives each transaction its amount in token units, read on the
@@ -218,6 +219,9 @@ func humanizeTransactionsOf(ctx context.Context, p *rail0.Payment, txs []rail0.T
 	out := make([]*transactionView, len(txs))
 	for i := range txs {
 		v := &transactionView{Transaction: &txs[i]}
+		if p != nil {
+			v.chainID = p.ChainID
+		}
 		if scaled {
 			v.AmountHuman = paymentAmountHuman(ctx, p, txs[i].Amount)
 		}

@@ -1,0 +1,106 @@
+.nh
+.TH "RAIL0" "1" "Aug 2026" "rail0 CLI" ""
+
+.SH NAME
+rail0-webhooks-verify - Check a received delivery's signature, and say what is wrong when it fails
+
+
+.SH SYNOPSIS
+\fBrail0 webhooks verify [flags]\fP
+
+
+.SH DESCRIPTION
+Check a delivery your endpoint received, on this machine: nothing is sent anywhere and
+no login is needed. Pass the body exactly as it arrived and the values of the
+X-Rail0-Timestamp and X-Rail0-Signature headers.
+
+.PP
+When the check fails it says what is wrong as far as can be told:
+
+.PP
+the body       it was changed after it was signed: a line break added, or JSON parsed
+                 and written again (verify the RAW body, before parsing it)
+  the date       the timestamp is outside the tolerance, 5 minutes either way unless
+                 --tolerance says otherwise
+  the secret     nothing else explains the mismatch, so it is most likely another
+                 webhook's secret, or one that has been rotated
+
+.PP
+For a delivery saved earlier, pass the time you received it with --at: the date is
+compared with now otherwise. --tolerance 0 skips the date.
+
+.PP
+The secret is read from --secret-file (a path, or - for stdin) or asked for without
+showing it. It is never a flag's value, which other programs on the machine can read.
+
+.PP
+Exits 0 when the delivery is valid, 1 when it is not, after printing the report.
+
+
+.SH OPTIONS
+\fB--at\fP=""
+	When the delivery was received, ISO-8601 (default: now)
+
+.PP
+\fB--body\fP=""
+	File holding the raw body as received (- for stdin)
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for verify
+
+.PP
+\fB--secret-file\fP=""
+	File holding the webhook's shared secret (- for stdin); asked for when omitted
+
+.PP
+\fB--signature\fP=""
+	The X-Rail0-Signature header
+
+.PP
+\fB--signature-previous\fP=""
+	The X-Rail0-Signature-Previous header, sent for a while after a rotation
+
+.PP
+\fB--timestamp\fP=""
+	The X-Rail0-Timestamp header
+
+.PP
+\fB--tolerance\fP=5m0s
+	How far the timestamp may be from the time received; 0 skips the check
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--agent\fP[=false]
+	Agent mode: one JSON envelope on stdout, JSON events on stderr, no prompts (env: RAIL0_AGENT=1)
+
+.PP
+\fB--base-url\fP=""
+	RAIL0 gateway base URL (env: RAIL0_BASE_URL)
+
+.PP
+\fB--debug\fP[=false]
+	Print HTTP request/response details to stderr
+
+.PP
+\fB--json\fP[=false]
+	Force plain (uncolored) JSON output (useful in scripts)
+
+.PP
+\fB--pretty\fP[=false]
+	Use the key-value/table view instead of JSON (terminal only)
+
+.PP
+\fB-q\fP, \fB--quiet\fP[=false]
+	Print only the result's id/hash, one per line (useful in scripts)
+
+
+.SH EXAMPLE
+.EX
+  rail0 webhooks verify --body body.json --timestamp 1770000000 --signature 5f2c… --secret-file secret.txt
+  rail0 webhooks verify --body body.json --timestamp 1770000000 --signature 5f2c… --at 2026-02-02T02:40:05Z
+.EE
+
+
+.SH SEE ALSO
+\fBrail0-webhooks(1)\fP

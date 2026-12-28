@@ -1399,6 +1399,17 @@ Read `active` in the response rather than trusting the exit code. It is false wh
 
 The breaker never closes on its own: nothing is delivered while it is open, so no later success can reset it.
 
+#### Checking a delivery you received
+
+```sh
+rail0 webhooks verify --body body.json \
+  --timestamp 1770000000 --signature 5f2c… --secret-file secret.txt
+```
+
+`--timestamp` and `--signature` are the `X-Rail0-Timestamp` and `X-Rail0-Signature` headers; `--body` is the body **exactly as it arrived**. Everything happens on this machine: no request, no login. The secret comes from `--secret-file` (or `-` for stdin), or is asked for without showing it.
+
+A failure names the cause as far as it can be told: the **body** was changed after it was signed (a line break added, JSON parsed and written again), the **date** is outside `--tolerance` (5 minutes; `0` skips it), or, when nothing else explains it, most likely the **secret**. For a delivery saved earlier pass `--at` with the time it was received. After a rotation add `--signature-previous`, and the report says which of the two secrets you have. Exit code `0` when valid, `1` when not.
+
 #### Repairing a webhook that stopped delivering
 
 ```sh
@@ -1448,6 +1459,7 @@ rail0 webhooks delete <webhook_id>
 | `reset-circuit` | Close the breaker **and** clear the manual disable — the only way back from a trip |
 | `event-callbacks` | Delivery attempts — the log to read when a callback did not arrive (`--status delivered\|failed`, `--response-code`, `--topic`, `--payment-id` as the payment's UUID or its 0x rail0_id — passed to the gateway as is, so any payment of the account matches whichever of its wallets it belongs to, `--since`, `--until`, `--sort`, `--page` / `--per-page`) |
 | `redeliver` | Replay one recorded attempt's exact payload (same event id, fresh signature); async, returns `queued` — needs an active webhook, so `enable` / `reset-circuit` first. If the gateway's job queue is down nothing is queued: retry later |
+| `verify` | Check a received delivery's signature on this machine, and say what is wrong — see [below](#checking-a-delivery-you-received) |
 | `delete` | Destroy the webhook and its secret, permanently (unlike `wallets delete`, this one is real) |
 
 ---
@@ -1460,6 +1472,7 @@ The webhook events of the signed-in account as a list to **poll**: same ids, sam
 rail0 events list --since 2026-12-01T00:00:00Z --pretty
 rail0 events list --after <event_id>                       # what came after it
 rail0 events list --topic payments.captured,payments.refunded --per-page 100
+rail0 events list --follow                                 # as they happen, like tail -f
 ```
 
 | Flag | Short | Description |
@@ -1468,6 +1481,7 @@ rail0 events list --topic payments.captured,payments.refunded --per-page 100
 | `--since` | — | Only events recorded at/after this ISO-8601 time, for a first call |
 | `--topic` | `-t` | Only these topics; repeated or comma-separated |
 | `--per-page` | — | Events per page, at most 100 |
+| `--follow` | `-f` | Keep running and print each event as it happens, one per line, until Ctrl-C. Starts from now unless `--after` or `--since` is given. Piped or with `--json`: one JSON object per line. Not in agent mode |
 
 Pages are **oldest first**. Keep the id of the last event you handled and pass it as `--after`: at once when more are waiting (a terminal prints the next command's `--after`, agent mode `"has_more"` and `"next_cursor"`), later when not. Events are kept 30 days and appear about two seconds after they happen.
 

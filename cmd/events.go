@@ -16,6 +16,7 @@ var (
 	eventsSince   string
 	eventsTopics  []string
 	eventsPerPage int
+	eventsFollow  bool
 )
 
 var eventsCmd = &cobra.Command{
@@ -40,12 +41,28 @@ receiver that uses both can deduplicate.
 Without --after the list starts from the oldest event kept, or from --since. Events are
 kept 30 days and appear about two seconds after they happen.
 
+--follow keeps running and prints each event as it happens, one per line, until Ctrl-C.
+It starts from now unless --after or --since says otherwise, and on the way out prints the
+--after that goes on from there. Piped or with --json each line is one event as JSON. Not
+in agent mode, where a command prints one result and ends: poll with --after.
+
 Requires a login ('rail0 auth login') by a wallet that belongs to an account.`,
 	Example: `  rail0 events list --since 2026-12-01T00:00:00Z --pretty
   rail0 events list --after 01a0f3c2-…                      # what came after it
-  rail0 events list --topic payments.captured,payments.refunded --per-page 100`,
+  rail0 events list --topic payments.captured,payments.refunded --per-page 100
+  rail0 events list --follow                                # as they happen
+  rail0 events list --follow --json | jq -r .topic`,
 	Args: cobra.NoArgs,
 	RunE: func(_ *cobra.Command, _ []string) error {
+		if eventsFollow {
+			if agentMode() {
+				return newUsageError("unavailable_in_agent_mode",
+					"--follow never ends, so it is not available in agent mode: poll with 'rail0 events list --after <id>'")
+			}
+			return runEventsFollow(rail0.ListEventsParams{
+				After: eventsAfter, Since: eventsSince, Topics: eventsTopics, PerPage: eventsPerPage,
+			})
+		}
 		return ui.RunAPI(func() (any, error) {
 			resp, err := newReadClient().Events.List(context.Background(), rail0.ListEventsParams{
 				After: eventsAfter, Since: eventsSince, Topics: eventsTopics, PerPage: eventsPerPage,
@@ -66,6 +83,7 @@ func init() {
 	f.StringVar(&eventsSince, "since", "", "Only events recorded at/after this ISO-8601 time (for a first call)")
 	f.StringSliceVarP(&eventsTopics, "topic", "t", nil, "Only these event topics; repeat or separate with commas")
 	f.IntVar(&eventsPerPage, "per-page", 0, "Events per page (at most 100)")
+	f.BoolVarP(&eventsFollow, "follow", "f", false, "Keep running and print each event as it happens, until Ctrl-C")
 	_ = eventsListCmd.RegisterFlagCompletionFunc("topic", fixedListCompletions(webhookTopics...))
 
 	eventsCmd.AddCommand(eventsListCmd)

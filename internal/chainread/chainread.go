@@ -18,6 +18,7 @@ import (
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/ethereum/go-ethereum/rpc"
 )
@@ -158,6 +159,30 @@ func (r *Reader) ChainID(ctx context.Context) (*big.Int, error) {
 		return err
 	})
 	return out, err
+}
+
+// Receipt is what the chain says about a transaction it has included in a block.
+type Receipt struct {
+	Block     uint64
+	Succeeded bool
+}
+
+// TransactionReceipt asks for a transaction's receipt (eth_getTransactionReceipt): nil,
+// without an error, when the node has none, which means it is in no block yet. Only the two
+// fields the CLI reads are decoded, so a chain whose receipts differ from Ethereum's in
+// some other field still answers.
+func (r *Reader) TransactionReceipt(ctx context.Context, hash string) (*Receipt, error) {
+	var raw *struct {
+		Status      hexutil.Uint64 `json:"status"`
+		BlockNumber hexutil.Uint64 `json:"blockNumber"`
+	}
+	err := r.do(ctx, func(ctx context.Context, c *ethclient.Client) error {
+		return c.Client().CallContext(ctx, &raw, "eth_getTransactionReceipt", hash)
+	})
+	if err != nil || raw == nil {
+		return nil, err
+	}
+	return &Receipt{Block: uint64(raw.BlockNumber), Succeeded: raw.Status == 1}, nil
 }
 
 // NativeBalance is the address's balance of the chain's native coin at the latest

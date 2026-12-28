@@ -122,7 +122,13 @@ Payee only. Add -w/--wait to block until the transaction confirms (or fails).`,
 			if !waitFlag {
 				return tx, nil
 			}
-			return waitForOp(ctx, client, rail0Id, tx.Operation, tx.ID, true, waitTimeout)
+			// The transaction does not say its chain, which sizes the deadline and names the
+			// explorer. Without it the wait still works, on the fixed default.
+			chainID := 0
+			if p, err := client.Payments.Get(ctx, rail0Id); err == nil {
+				chainID = p.ChainID
+			}
+			return waitForOp(ctx, client, rail0Id, chainID, tx.Operation, tx.ID, true, waitTimeoutFor(chainID))
 		})
 	},
 }

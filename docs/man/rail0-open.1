@@ -22,6 +22,10 @@ when there is no terminal or with --agent, so a script can pass it on.
 The admin's address is the admin-url setting (RAIL0_ADMIN_URL, or 'rail0 config set
 admin-url https://…'); without one the command says so.
 
+.PP
+--tx opens the payment's last transaction on its chain's block explorer instead. It reads
+the payment, so it needs a login; it does not need admin-url.
+
 
 .SH OPTIONS
 \fB--console\fP[=false]
@@ -34,6 +38,10 @@ admin-url https://…'); without one the command says so.
 .PP
 \fB--print\fP[=false]
 	Only print the URL; do not open a browser
+
+.PP
+\fB--tx\fP[=false]
+	Open the payment's last transaction on the block explorer instead of the admin
 
 
 .SH OPTIONS INHERITED FROM PARENT COMMANDS
@@ -54,7 +62,7 @@ admin-url https://…'); without one the command says so.
 
 .PP
 \fB--pretty\fP[=false]
-	Use the key-value/table view instead of JSON (terminal only)
+	Readable view: tables and records (the default on a terminal)
 
 .PP
 \fB-q\fP, \fB--quiet\fP[=false]
@@ -67,6 +75,7 @@ admin-url https://…'); without one the command says so.
   rail0 open 0xabc123…                # that payment's page
   rail0 open 0xabc123… --console      # the console's page for it (operators)
   rail0 open 0xabc123… --print        # just the URL
+  rail0 open @last --tx               # its last transaction, on the block explorer
 .EE
 
 

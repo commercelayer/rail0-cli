@@ -26,7 +26,7 @@ Settable keys (env var) — and what the CLI does when the key is not set:
   chain         Default chain for --chain/-c: a slug (arc) or a chain id (RAIL0_CHAIN) — not set: the matching flag must be passed
   chain-id      Legacy numeric default chain; superseded by chain (RAIL0_CHAIN_ID) — not set: the matching flag must be passed
   http-timeout  Per-request HTTP timeout in seconds (RAIL0_HTTP_TIMEOUT) — not set: the CLI uses 30
-  output        Default output mode: auto, json, pretty or quiet (RAIL0_OUTPUT) — not set: the CLI uses auto
+  output        Default output mode: auto, json, pretty, color (colorized JSON on a terminal) or quiet (RAIL0_OUTPUT) — not set: the CLI uses auto
   token         Default token symbol for --token/-t (e.g. USDC) (RAIL0_TOKEN_SYMBOL) — not set: the matching flag must be passed
 
 ```
@@ -57,7 +57,7 @@ rail0 config [flags]
       --base-url string   RAIL0 gateway base URL (env: RAIL0_BASE_URL)
       --debug             Print HTTP request/response details to stderr
       --json              Force plain (uncolored) JSON output (useful in scripts)
-      --pretty            Use the key-value/table view instead of JSON (terminal only)
+      --pretty            Readable view: tables and records (the default on a terminal)
   -q, --quiet             Print only the result's id/hash, one per line (useful in scripts)
 ```
 

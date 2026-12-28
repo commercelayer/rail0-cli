@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -492,7 +493,12 @@ them: '--status submitting,submitted' is what is on its way to the chain.`,
 				return nil, err
 			}
 			// amount_human beside each raw amount, like every payment view.
-			return paged(table(humanizeTransactions(ctx, client, id, resp.Data), transactionColumns), resp.Meta), nil
+			rows := humanizeTransactions(ctx, client, id, resp.Data)
+			columns := transactionColumns
+			if len(rows) > 0 && rows[0].chainID != 0 {
+				columns = append(slices.Clone(transactionColumns), explorerColumn(rows[0].chainID, "transaction_hash"))
+			}
+			return paged(table(rows, columns), resp.Meta), nil
 		})
 	},
 }
@@ -589,6 +595,8 @@ chain/token defaults: set "mode": "charge" in the file rather than passing -C.`,
 			if err := checkCreatedPayment(created, req, wantUnits); err != nil {
 				return nil, err
 			}
+			// Before the signature: when that step fails, 'payments sign @last' finishes it.
+			rememberPayment(string(created.Rail0Id))
 			// A re-run with the same --idempotency-key after a create that DID go
 			// through: the gateway replays the original payment (200), which is
 			// already signed, so it carries no signing_payload — there is nothing left

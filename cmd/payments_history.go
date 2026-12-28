@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 
@@ -42,7 +43,8 @@ timeline is readable only by the payment's payer or payee.`,
 			if err != nil {
 				return nil, err
 			}
-			return table(paymentHistory(ctx, payment), historyColumns), nil
+			return table(paymentHistory(ctx, payment),
+				append(slices.Clone(historyColumns), explorerColumn(payment.ChainID, "tx_hash"))), nil
 		})
 	},
 }

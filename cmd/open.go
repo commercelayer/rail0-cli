@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os/exec"
 	"runtime"
 	"strings"
 
+	rail0 "github.com/commercelayer/rail0-go"
 	"github.com/rail0/cli/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -14,6 +16,7 @@ import (
 var (
 	openConsole bool
 	openPrint   bool
+	openTx      bool
 )
 
 // paymentIDPattern is either identifier the admin's payment page answers to: the
@@ -38,22 +41,22 @@ rail0_id (0x…) or UUID — that payment's page.
 when there is no terminal or with --agent, so a script can pass it on.
 
 The admin's address is the admin-url setting (RAIL0_ADMIN_URL, or 'rail0 config set
-admin-url https://…'); without one the command says so.`,
+admin-url https://…'); without one the command says so.
+
+--tx opens the payment's last transaction on its chain's block explorer instead. It reads
+the payment, so it needs a login; it does not need admin-url.`,
 	Example: `  rail0 open                          # the admin's home page
   rail0 open 0xabc123…                # that payment's page
   rail0 open 0xabc123… --console      # the console's page for it (operators)
-  rail0 open 0xabc123… --print        # just the URL`,
+  rail0 open 0xabc123… --print        # just the URL
+  rail0 open @last --tx               # its last transaction, on the block explorer`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(_ *cobra.Command, args []string) error {
-		base, err := adminURL()
-		if err != nil {
-			return err
-		}
 		id := ""
 		if len(args) == 1 {
 			id = strings.TrimSpace(args[0])
 		}
-		target, err := adminPageURL(base, id, openConsole)
+		target, err := openTarget(id)
 		if err != nil {
 			return err
 		}
@@ -68,9 +71,52 @@ admin-url https://…'); without one the command says so.`,
 	},
 }
 
+// openTarget is the address to open for what the flags ask.
+func openTarget(id string) (string, error) {
+	if openTx {
+		return paymentTxURL(context.Background(), id)
+	}
+	base, err := adminURL()
+	if err != nil {
+		return "", err
+	}
+	return adminPageURL(base, id, openConsole)
+}
+
+// paymentTxURL is the explorer page of a payment's last transaction that has a hash.
+func paymentTxURL(ctx context.Context, id string) (string, error) {
+	if id == "" {
+		return "", usagef("--tx needs a payment: rail0 open <rail0Id> --tx")
+	}
+	if !paymentIDPattern.MatchString(id) {
+		return "", usagef("%q is neither a payment UUID nor a rail0_id (0x followed by 64 hex characters)", id)
+	}
+	p, err := newReadClient().Payments.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	var sent []rail0.Transaction
+	for _, tx := range p.Transactions {
+		if txHash(&tx) != "" {
+			sent = append(sent, tx)
+		}
+	}
+	last := lastTransaction(sent)
+	if last == nil {
+		return "", fmt.Errorf("payment %s has no transaction on the chain yet", id)
+	}
+	link := explorerTxURL(chainByID(p.ChainID), txHash(last))
+	if link == "" {
+		return "", fmt.Errorf("the gateway gives no block explorer for %s — the transaction is %s", chainLabel(p.ChainID), txHash(last))
+	}
+	return link, nil
+}
+
 func init() {
+	openCmd.Flags().BoolVar(&openTx, "tx", false, "Open the payment's last transaction on the block explorer instead of the admin")
 	openCmd.Flags().BoolVar(&openConsole, "console", false, "Open the operator console's page for the payment (admin session)")
 	openCmd.Flags().BoolVar(&openPrint, "print", false, "Only print the URL; do not open a browser")
+	openCmd.MarkFlagsMutuallyExclusive("tx", "console")
 }
 
 // adminURL resolves the admin app's address: the admin-url setting (which includes

@@ -1,0 +1,87 @@
+.nh
+.TH "RAIL0" "1" "Aug 2026" "rail0 CLI" ""
+
+.SH NAME
+rail0-admin-doctor - Check everything an operation needs, with a remedy for each problem
+
+
+.SH SYNOPSIS
+\fBrail0 admin doctor [flags]\fP
+
+
+.SH DESCRIPTION
+Check in one go what an operation needs, and say what to do about each problem:
+
+.PP
+configuration  the environment, the config file, the gateway's address
+  gateway        it answers, and its database does
+  session        signed in, not expired, and an operator's
+  diagnostics    the gateway's own verdict ('admin health')
+  gateway rpc    the gateway reaches the chain ('admin health --rpc')
+  key            the signing key resolves: only with -p, or RAIL0_PRIVATE_KEY
+  rpc            the chain's public RPC endpoints answer from this machine
+  wallet         the wallet is registered and can be paid
+  gas            the wallet holds the coin that pays for transactions
+
+.PP
+The last two look at the key's wallet, or at the session's when no key is given. The
+chain is --chain, or the configured one.
+
+.PP
+Only reads: nothing is signed, sent or changed. For operators, like every 'rail0 admin'
+command: a session that is not an operator's is refused. Without a usable session it
+still runs the checks that need none, since a missing session is one of the problems it
+is here to find.
+
+.PP
+Exits 1 when a check failed, after printing the report; a warning alone exits 0.
+
+
+.SH OPTIONS
+\fB-c\fP, \fB--chain\fP=
+	Chain to check (default: the configured one): a slug (arc, base, …) or a chain id; the environment's gateway decides testnet vs mainnet
+
+.PP
+\fB-h\fP, \fB--help\fP[=false]
+	help for doctor
+
+.PP
+\fB-p\fP, \fB--private-key\fP=""
+	Key to check, best as @name of a saved one; it is used only to work out its address
+
+
+.SH OPTIONS INHERITED FROM PARENT COMMANDS
+\fB--agent\fP[=false]
+	Agent mode: one JSON envelope on stdout, JSON events on stderr, no prompts (env: RAIL0_AGENT=1)
+
+.PP
+\fB--base-url\fP=""
+	RAIL0 gateway base URL (env: RAIL0_BASE_URL)
+
+.PP
+\fB--debug\fP[=false]
+	Print HTTP request/response details to stderr
+
+.PP
+\fB--json\fP[=false]
+	Force plain (uncolored) JSON output (useful in scripts)
+
+.PP
+\fB--pretty\fP[=false]
+	Use the key-value/table view instead of JSON (terminal only)
+
+.PP
+\fB-q\fP, \fB--quiet\fP[=false]
+	Print only the result's id/hash, one per line (useful in scripts)
+
+
+.SH EXAMPLE
+.EX
+  rail0 admin doctor
+  rail0 admin doctor -p @merchant-key --chain arc
+  rail0 admin doctor --json | jq '.checks[] | select(.status != "ok")'
+.EE
+
+
+.SH SEE ALSO
+\fBrail0-admin(1)\fP

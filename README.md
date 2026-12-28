@@ -2057,6 +2057,7 @@ action is a person's, at a terminal.
 
 | Command | What it does | Writes |
 |---|---|---|
+| `admin doctor` | Everything an operation needs, checked in one go, with a remedy for each problem | no |
 | `admin health` | One verdict, then a named check per thing that can be wrong | no |
 | `admin health --rpc` | Every active chain's RPC endpoints, probed from the gateway | no |
 | `admin transactions` | Transactions across every account, or only the stuck ones | no |
@@ -2104,6 +2105,17 @@ rail0 admin write-mode off    # revoke it now
 - **The token** is stored beside the session's (same directory, `0600`) and is never
   printed. Agent mode never carries it: with write mode on in a terminal, an agent on
   the same machine still gets `write_mode_required` for an operator's write.
+
+#### `admin doctor`
+
+```sh
+rail0 admin doctor                                 # with the session's wallet
+rail0 admin doctor -p @merchant-key --chain arc    # with this key's wallet
+```
+
+One command for "why does it not work": configuration, gateway, session, the gateway's own diagnostics, its view of the chains, the signing key (with `-p`), the chain's public RPC endpoints from this machine, the wallet's registration, and its gas balance. Each problem comes with what to do about it. A check that cannot be made because an earlier one failed is marked as skipped.
+
+It only reads: nothing is signed, sent or changed, and the key is used only to work out its address. A session that is not an operator's is refused, like in every `admin` command; with no usable session it still runs the checks that need none. `--json` gives `{"status":…,"checks":[{"name","status","message","remedy"}]}`. **Exit code:** `1` when a check failed, `0` otherwise, warnings included.
 
 #### `admin health`
 

@@ -22,6 +22,7 @@ Not available in agent mode: these commands are for a person at a terminal.
 
 ```
   rail0 admin health                       # one verdict, then a check per thing that can be wrong
+  rail0 admin doctor                       # everything an operation needs, with a remedy for each problem
   rail0 admin health --rpc                 # every chain's RPC endpoints, probed from the gateway
   rail0 admin transactions --stuck any     # what is stuck, across every account
   rail0 admin trace 0xrail0Id…             # one payment: transactions, sync errors, deliveries, disputes
@@ -58,6 +59,7 @@ Not available in agent mode: these commands are for a person at a terminal.
 * [rail0 admin config](rail0_admin_config.md)	 - The configuration the gateway is running with: every window, limit and feature flag
 * [rail0 admin deliveries](rail0_admin_deliveries.md)	 - Webhook deliveries across accounts: what a merchant was told, and whether it landed
 * [rail0 admin disputes](rail0_admin_disputes.md)	 - Every dispute across accounts, open and closed
+* [rail0 admin doctor](rail0_admin_doctor.md)	 - Check everything an operation needs, with a remedy for each problem
 * [rail0 admin health](rail0_admin_health.md)	 - Operator diagnostics: one verdict, then a check per thing that can be wrong
 * [rail0 admin onboardings](rail0_admin_onboardings.md)	 - Onboarding requests: list, invite, correct, resend, cancel (lists when run bare)
 * [rail0 admin operators](rail0_admin_operators.md)	 - Who holds the operator role; grant it, revoke it (lists when run bare)

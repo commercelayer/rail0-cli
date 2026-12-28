@@ -255,6 +255,17 @@ func Notice(name string, fields map[string]any, text string) {
 	fmt.Fprintln(os.Stderr, text)
 }
 
+// PrintJSONLine prints v on stdout as one line of JSON (JSON Lines), for a command that
+// goes on printing results rather than ending with one.
+func PrintJSONLine(v any) error {
+	b, err := compactJSON(v)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Println(string(b))
+	return err
+}
+
 // printEnvelope is the agent-mode result: {"ok":true,"data":…} as ONE line, so a caller
 // reads exactly one line of stdout per command. A nil result (a 204) is "data":null
 // rather than nothing — an empty stdout would read as a crash.

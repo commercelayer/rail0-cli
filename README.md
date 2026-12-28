@@ -461,7 +461,7 @@ config file. Precedence is: **flag  >  env var  >  config file  >  built-in defa
 | `--base-url` | `RAIL0_BASE_URL`     | RAIL0 gateway base URL                               |
 | `--debug`    | —                    | Print HTTP request/response details to stderr    |
 | `--json`     | —                    | Force plain (uncolored) JSON output (useful in scripts) |
-| `--pretty`   | —                    | Key-value/table view instead of JSON (terminal only) |
+| `--pretty`   | —                    | Readable view, tables and summaries: the default on a terminal |
 | `--quiet` / `-q` | —                | Print only the result's id/hash, one per line — no JSON parser needed |
 | `--agent`    | `RAIL0_AGENT=1`      | Agent mode: one JSON envelope on stdout, JSON events on stderr, never a prompt — see [agent mode](#agent-mode---agent) |
 | — | `RAIL0_HTTP_TIMEOUT` | Per-request HTTP timeout in seconds (default 30). Distinct from the wait commands' `--timeout`, which is the polling deadline |
@@ -927,6 +927,26 @@ existing payment: `rail0 payments wait <rail0Id> [--until <status>]` (default: u
 no transaction is still in flight). Polling backs off: a read every 2s for the first
 30s, then each pause half again as long, up to one every 10s — and a `429` is waited
 out for its `Retry-After` rather than polled through.
+
+While it waits it prints the transaction's hash and its page on the block explorer as soon
+as they exist. When the wait gets longer than usual (the chain's p90 settlement, at least
+30s, or one minute where the gateway has no figure) it also asks the chain itself, on the
+public RPC the gateway publishes, and says whether the transaction is not in a block yet,
+is there and succeeded, or reverted. That is information only: the gateway's answer alone
+ends the wait.
+
+**`@last`.** Wherever a command takes a payment's id, `@last` is the last payment created
+from this machine on the current gateway:
+
+```sh
+rail0 payments create -F @buyer -T @merchant -t USDC -a 1.00 -c arc -p @buyer-key
+rail0 payments authorize @last -p @merchant-key --wait
+rail0 open @last --tx
+```
+
+The real id is printed before anything else, so check it before confirming: a payment
+created from another window moves `@last` too. In a script use the id that `create -q`
+prints; agent mode refuses `@last`.
 
 **Confirmations.** Every irreversible action prompts for a `y/N` confirmation first;
 pass `--yes` to skip it (and to run it in a non-interactive shell, where it otherwise
@@ -1399,6 +1419,17 @@ Read `active` in the response rather than trusting the exit code. It is false wh
 
 The breaker never closes on its own: nothing is delivered while it is open, so no later success can reset it.
 
+#### Checking a delivery you received
+
+```sh
+rail0 webhooks verify --body body.json \
+  --timestamp 1770000000 --signature 5f2c… --secret-file secret.txt
+```
+
+`--timestamp` and `--signature` are the `X-Rail0-Timestamp` and `X-Rail0-Signature` headers; `--body` is the body **exactly as it arrived**. Everything happens on this machine: no request, no login. The secret comes from `--secret-file` (or `-` for stdin), or is asked for without showing it.
+
+A failure names the cause as far as it can be told: the **body** was changed after it was signed (a line break added, JSON parsed and written again), the **date** is outside `--tolerance` (5 minutes; `0` skips it), or, when nothing else explains it, most likely the **secret**. For a delivery saved earlier pass `--at` with the time it was received. After a rotation add `--signature-previous`, and the report says which of the two secrets you have. Exit code `0` when valid, `1` when not.
+
 #### Repairing a webhook that stopped delivering
 
 ```sh
@@ -1448,6 +1479,7 @@ rail0 webhooks delete <webhook_id>
 | `reset-circuit` | Close the breaker **and** clear the manual disable — the only way back from a trip |
 | `event-callbacks` | Delivery attempts — the log to read when a callback did not arrive (`--status delivered\|failed`, `--response-code`, `--topic`, `--payment-id` as the payment's UUID or its 0x rail0_id — passed to the gateway as is, so any payment of the account matches whichever of its wallets it belongs to, `--since`, `--until`, `--sort`, `--page` / `--per-page`) |
 | `redeliver` | Replay one recorded attempt's exact payload (same event id, fresh signature); async, returns `queued` — needs an active webhook, so `enable` / `reset-circuit` first. If the gateway's job queue is down nothing is queued: retry later |
+| `verify` | Check a received delivery's signature on this machine, and say what is wrong — see [below](#checking-a-delivery-you-received) |
 | `delete` | Destroy the webhook and its secret, permanently (unlike `wallets delete`, this one is real) |
 
 ---
@@ -1460,6 +1492,7 @@ The webhook events of the signed-in account as a list to **poll**: same ids, sam
 rail0 events list --since 2026-12-01T00:00:00Z --pretty
 rail0 events list --after <event_id>                       # what came after it
 rail0 events list --topic payments.captured,payments.refunded --per-page 100
+rail0 events list --follow                                 # as they happen, like tail -f
 ```
 
 | Flag | Short | Description |
@@ -1468,6 +1501,7 @@ rail0 events list --topic payments.captured,payments.refunded --per-page 100
 | `--since` | — | Only events recorded at/after this ISO-8601 time, for a first call |
 | `--topic` | `-t` | Only these topics; repeated or comma-separated |
 | `--per-page` | — | Events per page, at most 100 |
+| `--follow` | `-f` | Keep running and print each event as it happens, one per line, until Ctrl-C. Starts from now unless `--after` or `--since` is given. Piped or with `--json`: one JSON object per line. Not in agent mode |
 
 Pages are **oldest first**. Keep the id of the last event you handled and pass it as `--after`: at once when more are waiting (a terminal prints the next command's `--after`, agent mode `"has_more"` and `"next_cursor"`), later when not. Events are kept 30 days and appear about two seconds after they happen.
 
@@ -1495,11 +1529,15 @@ only prints the URL, as the command also does with no terminal or with `--agent`
 The address is the `admin-url` setting: `RAIL0_ADMIN_URL`, or
 `rail0 config set admin-url https://…`.
 
+`--tx` opens the payment's last transaction on its chain's block explorer instead (it reads
+the payment, so it needs a login, and does not need `admin-url`).
+
 ```sh
 rail0 open                        # the admin's home page
 rail0 open 0xabc123…              # that payment's page
 rail0 open 0xabc123… --console    # the console's page for it (operators)
 rail0 open 0xabc123… --print      # just the URL
+rail0 open 0xabc123… --tx         # its last transaction, on the chain's block explorer
 ```
 
 ### Disputes
@@ -2637,11 +2675,13 @@ hold instead, or `release` once the authorization window has closed.
 
 Every command prints the gateway response with all fields the gateway returns.
 
-**Terminal (default):** syntax-highlighted, indented, JSON-*like* output — keys, strings, hex values (addresses/hashes), numbers, booleans, and payment status are colored for readability. Object keys are printed **unquoted** (colour already sets them apart), so this view is intentionally not strict JSON.
+**Terminal (default, also `--pretty`):** the view for reading: a table for a list, a short summary for one payment or transaction, key-value rows for any other record. Colour marks statuses, addresses and hashes.
 
-**Plain JSON (`--json` or piped):** strict, valid indented JSON with no ANSI colour on stdout, suitable for `jq` and shell pipelines.
+**Plain JSON (`--json`, or any pipe or redirect):** strict, valid indented JSON with every field and no ANSI colour, suitable for `jq` and shell pipelines. Nothing changes for a script: the readable view is drawn on a terminal only.
 
-**Pretty (`--pretty`):** the view for reading rather than parsing: a table for a list, key-value rows for one record, with the same highlighting. Terminal only — piping still emits plain JSON. `rail0 config set output pretty` makes it the default.
+**Colorized JSON (`rail0 config set output color`, or `RAIL0_OUTPUT=color`):** every field on a terminal, as indented, coloured, JSON-*like* output (object keys are printed unquoted). It was the terminal default up to 1.13; piped, it is plain JSON.
+
+In the readable view:
 
 - **A list shows the columns worth scanning, not every field.** Payments: id, status, amount (in token units), token (by symbol), payer and payee (shortened, `0x2D2B…57D5`), created, chain, description. Transactions, a payment's history, disputes, wallets, webhooks, delivery attempts and chains have their own; any other list gets one column per field, minus the fields holding nested objects. Timestamps are UTC, to the minute.
 
@@ -2656,8 +2696,22 @@ Every command prints the gateway response with all fields the gateway returns.
   ```
 
 - **The table fits the terminal.** Free text (a description, a URL) is cut first, ending in `…`; if that is not enough, columns are dropped from the right, least important first, and a line under the table names them. A wider terminal shows more.
-- **Nothing is lost.** The columns exist in this view only: `--json`, `--quiet`, a pipe and agent mode print every field of every row, as before. The full value of a shortened address or hash is in the record's own view (`payments get <id> --pretty`) and in `--json`. The token and chain columns read the gateway's catalogues, at most one request each per command, and only when the table is drawn.
-- **One record** is a row per field, the values aligned on the longest name.
+- **Nothing is lost.** The columns exist in this view only: `--json`, `--quiet`, a pipe and agent mode print every field of every row, as before. The full value of a shortened address or hash is in the record's own view (`payments get <id>`) and in `--json`. The token and chain columns read the gateway's catalogues, at most one request each per command, and only when the table is drawn.
+- **One payment** (`payments get`, and the result of `create`, `sign` and every `--wait`) is a summary: status, amounts with the token's symbol, what can still be captured and refunded, the deadlines as dates, the last operation with its page on the block explorer.
+
+  ```
+    payment         0x5869991a…            (printed whole)
+    status          captured
+    amount          1 USDC
+    capturable      0 USDC
+    refundable      1 USDC
+    chain           Arc Testnet (5042002)
+    capture until   2027-01-04 10:00 UTC (6 days)
+    last operation  capture, confirmed
+    explorer        https://testnet.arcscan.app/tx/0x…
+  ```
+
+- **Any other record** is a row per field, the values aligned on the longest name.
 
 ```sh
 # Extract the rail0_id of a freshly created payment
@@ -2707,6 +2761,8 @@ call, or once with `RAIL0_AGENT=1` in the agent's environment.
   report (`health` with the database down) carries it as `data` beside `error`.
 - **stderr: JSON Lines events only**, e.g. `{"event":"signed_in","address":"0x…","stored":true,"message":"Signed in as 0x…"}`,
   `{"event":"progress","message":"waiting… 30s elapsed of 10m0s"}`,
+  `{"event":"transaction_hash","operation":"capture","transaction_hash":"0x…","explorer_url":"https://…"}`,
+  `{"event":"chain_check","transaction_hash":"0x…","on_chain":"succeeded","block":123}` (`not_included`, `succeeded` or `reverted`),
   `{"event":"dispute_reason","kind":"open","reason":null}`. `--debug` traces are JSON too.
 - **Lists say where they stand.** A list command adds `"page"` beside `"data"`:
   `{"ok":true,"data":[…],"page":{"page":1,"per_page":25,"total":70,"total_pages":3,"has_more":true,"next_page":2}}`.

@@ -15,10 +15,10 @@ import (
 )
 
 var (
-	jsonMode   bool
-	prettyMode bool
-	quietMode  bool
-	agentMode  bool
+	jsonMode  bool
+	colorMode bool
+	quietMode bool
+	agentMode bool
 )
 
 // SetAgent selects agent mode (--agent / RAIL0_AGENT): the output contract for a program
@@ -35,9 +35,10 @@ func IsAgent() bool { return agentMode }
 // SetJSON forces plain JSON output regardless of TTY state.
 func SetJSON(on bool) { jsonMode = on }
 
-// SetPretty selects the key-value/table view (--pretty) on a TTY instead of the
-// default colorized JSON.
-func SetPretty(on bool) { prettyMode = on }
+// SetColor selects colorized JSON on a TTY instead of the default readable view (tables
+// and records). It is the `output: color` setting: what a terminal showed by default
+// before the readable view took its place, for whoever prefers to see every field.
+func SetColor(on bool) { colorMode = on }
 
 // SetQuiet selects minimal output (--quiet): just the primary identifier of the
 // result (rail0_id / transaction_hash / id), one per line for a list — so scripts
@@ -105,10 +106,10 @@ func RunAPIWithMessage(msg string, fn func() (any, error)) error {
 		return err
 	}
 	items, page, columns := unwrap(data)
-	if prettyMode {
-		err = printPretty(items, columns)
-	} else {
+	if colorMode {
 		err = printStyled(items)
+	} else {
+		err = printPretty(items, columns)
 	}
 	if err == nil {
 		printPageHint(page)
@@ -254,6 +255,17 @@ func Notice(name string, fields map[string]any, text string) {
 	fmt.Fprintln(os.Stderr, text)
 }
 
+// PrintJSONLine prints v on stdout as one line of JSON (JSON Lines), for a command that
+// goes on printing results rather than ending with one.
+func PrintJSONLine(v any) error {
+	b, err := compactJSON(v)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Println(string(b))
+	return err
+}
+
 // printEnvelope is the agent-mode result: {"ok":true,"data":…} as ONE line, so a caller
 // reads exactly one line of stdout per command. A nil result (a 204) is "data":null
 // rather than nothing — an empty stdout would read as a crash.
@@ -298,6 +310,44 @@ func FatalAgent(payload map[string]any, code int) {
 	os.Exit(code)
 }
 
+// spinner is the one spinner that can be on screen: what it says beside its label, and the
+// lock that keeps a frame and a Note from writing over each other.
+var spinner struct {
+	mu      sync.Mutex
+	running bool
+	status  string
+}
+
+// fitLine cuts the spinner's text to the terminal: a line that wraps cannot be redrawn in
+// place, and every frame would leave a copy of it behind.
+func fitLine(s string) string {
+	if w := terminalWidth(); w > 4 {
+		return cut(s, w-3)
+	}
+	return s
+}
+
+// Status changes what the running spinner says after its label ("Capturing… 12s · sent").
+// It does nothing where there is no spinner: Progressf is the sign of life there.
+func Status(text string) {
+	spinner.mu.Lock()
+	defer spinner.mu.Unlock()
+	if spinner.running {
+		spinner.status = text
+	}
+}
+
+// Note is Notice for a moment DURING a call, when a spinner may be on screen: the line is
+// printed above it, and the next frame redraws the spinner below.
+func Note(name string, fields map[string]any, text string) {
+	spinner.mu.Lock()
+	defer spinner.mu.Unlock()
+	if spinner.running {
+		fmt.Fprint(os.Stderr, "\r\x1b[K")
+	}
+	Notice(name, fields, text)
+}
+
 // startSpinner draws an animated spinner on stderr and returns a stop function
 // that halts it and clears the line. The first frame is written synchronously,
 // so the spinner is on screen the instant the command starts working; a
@@ -305,7 +355,25 @@ func FatalAgent(payload map[string]any, code int) {
 // stderr is used so the rendered result on stdout stays clean for pipelines.
 func startSpinner(msg string) func() {
 	frames := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-	fmt.Fprintf(os.Stderr, "\r%s %s", SpinStyle.Render(frames[0]), msg)
+	i := 0
+	// The whole line is cleared on every frame, because Status can make it shorter. The
+	// caller holds spinner.mu.
+	started := time.Now()
+	draw := func() {
+		text := msg
+		// Past a few seconds the wait itself is news: say how long it has been.
+		if d := time.Since(started); d >= 3*time.Second {
+			text += " " + d.Truncate(time.Second).String()
+		}
+		if spinner.status != "" {
+			text += " · " + spinner.status
+		}
+		fmt.Fprintf(os.Stderr, "\r\x1b[K%s %s", SpinStyle.Render(frames[i]), fitLine(text))
+	}
+	spinner.mu.Lock()
+	spinner.running, spinner.status = true, ""
+	draw()
+	spinner.mu.Unlock()
 
 	done := make(chan struct{})
 	var wg sync.WaitGroup
@@ -314,15 +382,19 @@ func startSpinner(msg string) func() {
 		defer wg.Done()
 		t := time.NewTicker(80 * time.Millisecond)
 		defer t.Stop()
-		i := 0
 		for {
 			select {
 			case <-done:
+				spinner.mu.Lock()
+				spinner.running = false
 				fmt.Fprint(os.Stderr, "\r\x1b[K") // clear the spinner line
+				spinner.mu.Unlock()
 				return
 			case <-t.C:
+				spinner.mu.Lock()
 				i = (i + 1) % len(frames)
-				fmt.Fprintf(os.Stderr, "\r%s %s", SpinStyle.Render(frames[i]), msg)
+				draw()
+				spinner.mu.Unlock()
 			}
 		}
 	}()

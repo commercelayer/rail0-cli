@@ -73,7 +73,7 @@ Topics (-t/--topic completes them):
       --base-url string   RAIL0 gateway base URL (env: RAIL0_BASE_URL)
       --debug             Print HTTP request/response details to stderr
       --json              Force plain (uncolored) JSON output (useful in scripts)
-      --pretty            Use the key-value/table view instead of JSON (terminal only)
+      --pretty            Readable view: tables and records (the default on a terminal)
   -q, --quiet             Print only the result's id/hash, one per line (useful in scripts)
 ```
 
@@ -92,4 +92,5 @@ Topics (-t/--topic completes them):
 * [rail0 webhooks rotate-secret](rail0_webhooks_rotate-secret.md)	 - Generate a new shared secret (returned once on the response)
 * [rail0 webhooks test](rail0_webhooks_test.md)	 - Send a test event to the webhook's endpoint and show what it answered
 * [rail0 webhooks update](rail0_webhooks_update.md)	 - Update a webhook's name, callback URL, or topics
+* [rail0 webhooks verify](rail0_webhooks_verify.md)	 - Check a received delivery's signature, and say what is wrong when it fails
 

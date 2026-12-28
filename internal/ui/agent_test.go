@@ -73,8 +73,8 @@ func TestAgentNilResultIsDataNull(t *testing.T) {
 func TestAgentModeWinsOverQuietAndPretty(t *testing.T) {
 	withAgent(t)
 	SetQuiet(true)
-	SetPretty(true)
-	t.Cleanup(func() { SetQuiet(false); SetPretty(false) })
+	SetColor(true)
+	t.Cleanup(func() { SetQuiet(false); SetColor(false) })
 	out := captureStdout(t, func() { _ = RunAPI(func() (any, error) { return map[string]any{"id": "x"}, nil }) })
 	if !strings.HasPrefix(out, `{"ok":true,"data":`) {
 		t.Errorf("got %q", out)

@@ -24,6 +24,11 @@ command: a session that is not an operator's is refused. Without a usable sessio
 still runs the checks that need none, since a missing session is one of the problems it
 is here to find.
 
+A check that is not ok shows the figures behind it and the command to look closer.
+--details shows them for every check: each of the gateway's diagnostics, the latency and
+the last block of each endpoint, the tokens accepted, the exact balance. They come from
+the same answers, so it asks the gateway nothing more. With --json they are in "details".
+
 Exits 1 when a check failed, after printing the report; a warning alone exits 0.
 
 ```
@@ -34,6 +39,7 @@ rail0 admin doctor [flags]
 
 ```
   rail0 admin doctor
+  rail0 admin doctor --details
   rail0 admin doctor -p @merchant-key --chain arc
   rail0 admin doctor --json | jq '.checks[] | select(.status != "ok")'
 ```
@@ -42,6 +48,7 @@ rail0 admin doctor [flags]
 
 ```
   -c, --chain chain          Chain to check (default: the configured one): a slug (arc, base, …) or a chain id; the environment's gateway decides testnet vs mainnet
+  -d, --details              Show the figures behind every check, not only behind the ones that are not ok
   -h, --help                 help for doctor
   -p, --private-key string   Key to check, best as @name of a saved one; it is used only to work out its address
 ```

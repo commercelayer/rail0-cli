@@ -117,6 +117,14 @@ func RunAPIWithMessage(msg string, fn func() (any, error)) error {
 	return err
 }
 
+// Spin runs fn behind the spinner, for a command that lays out its own report on a
+// terminal.
+func Spin(msg string, fn func() error) error {
+	stop := startSpinner(msg)
+	defer stop()
+	return fn()
+}
+
 // PageInfo is where a page of a list sits in the whole list: what the gateway says in
 // its paging headers, which the list commands used to drop (they print the array, and
 // the array alone cannot say whether it is everything).

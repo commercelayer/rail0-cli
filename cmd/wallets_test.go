@@ -162,7 +162,7 @@ func TestWalletPositionalResolvesAlias(t *testing.T) {
 				"tokens": []any{map[string]any{"token_id": "tok-1", "active": false}},
 			}}
 		}
-		return map[string]any{}
+		return map[string]any{"id": "wal-1"}
 	}
 	cfg, err := config.Load()
 	if err != nil {

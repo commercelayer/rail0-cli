@@ -54,7 +54,7 @@ func TestAdminDeliveries(t *testing.T) {
 	g.respond = func(r *http.Request) (int, any) {
 		if r.URL.Path == "/admin/event_callbacks" {
 			return http.StatusOK, []any{map[string]any{
-				"id": "cb-1", "topic": "payments.captured", "status": "failed", "response_code": 500,
+				"id": "cb-1", "topic": "payments.captured", "status": "failed", "response_code": "500",
 				"payload": `{"event":"the whole body"}`,
 				"webhook": map[string]any{"id": "wh-1", "name": "Shop", "account_id": "acc-9", "account": map[string]any{"name": "Acme"}},
 			}}

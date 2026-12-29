@@ -290,7 +290,10 @@ func TestAssertAmountPrecision(t *testing.T) {
 		{"10.5", 6, false},
 		{"10.123456", 6, false}, // exactly at the limit
 		{"10.1234567", 6, true}, // one too many
-		{"1.00", 0, true},       // a 0-decimal token rejects any fraction
+		{"1.00", 0, false},      // trailing zeros carry no value
+		{"1.50", 0, true},       // a 0-decimal token rejects any fraction
+		{"10.50000000", 6, false},
+		{"10.12345670", 6, true},
 		{"1", 0, false},
 		{" 2.50 ", 2, false}, // trimmed
 	}

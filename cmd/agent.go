@@ -308,7 +308,7 @@ func agentErrorCode(err error, code int) string {
 		return "outcome_unknown"
 	}
 	var apiErr *rail0.APIError
-	if errors.As(err, &apiErr) && apiErr.Code != "" {
+	if errors.As(err, &apiErr) && apiErr.Code != "" && apiErr.Code != rail0.CodeUnknownError {
 		return apiErr.Code
 	}
 	switch {

@@ -122,7 +122,8 @@ func assertAmountPrecision(amount string, decimals int) error {
 	if i < 0 {
 		return nil
 	}
-	if frac := len(s) - i - 1; frac > decimals {
+	// Trailing zeros carry no value: the gateway reads "10.50000000" as 10.5.
+	if frac := len(strings.TrimRight(s[i+1:], "0")); frac > decimals {
 		return usagef("amount %q has %d decimal places, but the token supports at most %d", s, frac, decimals)
 	}
 	return nil

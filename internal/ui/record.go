@@ -73,3 +73,6 @@ func printable(s string) string {
 		return r
 	}, s)
 }
+
+// Printable is printable for the reports a command lays out itself.
+func Printable(s string) string { return printable(s) }

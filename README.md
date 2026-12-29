@@ -2149,12 +2149,15 @@ rail0 admin write-mode off    # revoke it now
 
 ```sh
 rail0 admin doctor                                 # with the session's wallet
+rail0 admin doctor --details                       # with the figures behind every check
 rail0 admin doctor -p @merchant-key --chain arc    # with this key's wallet
 ```
 
 One command for "why does it not work": configuration, gateway, session, the gateway's own diagnostics, its view of the chains, the signing key (with `-p`), the chain's public RPC endpoints from this machine, the wallet's registration, and its gas balance. Each problem comes with what to do about it. A check that cannot be made because an earlier one failed is marked as skipped.
 
-It only reads: nothing is signed, sent or changed, and the key is used only to work out its address. A session that is not an operator's is refused, like in every `admin` command; with no usable session it still runs the checks that need none. `--json` gives `{"status":…,"checks":[{"name","status","message","remedy"}]}`. **Exit code:** `1` when a check failed, `0` otherwise, warnings included.
+A check that is not `ok` shows the figures behind it (how many sync callbacks were not applied and since when, which endpoint fails) and the command that lists them. `--details` shows the figures of every check: each of the gateway's diagnostics, latency and last block of the endpoints, the tokens the wallet accepts, the exact balance. It makes no extra request. Endpoints are named by host only, since a URL can carry an API key.
+
+It only reads: nothing is signed, sent or changed, and the key is used only to work out its address. A session that is not an operator's is refused, like in every `admin` command; with no usable session it still runs the checks that need none. `--json` gives `{"status":…,"checks":[{"name","status","message","remedy"}]}`; with `--details` each check also has `"details":[{"name","status","message"}]`. **Exit code:** `1` when a check failed, `0` otherwise, warnings included.
 
 #### `admin health`
 

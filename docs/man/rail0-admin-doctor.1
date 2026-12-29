@@ -34,12 +34,22 @@ still runs the checks that need none, since a missing session is one of the prob
 is here to find.
 
 .PP
+A check that is not ok shows the figures behind it and the command to look closer.
+--details shows them for every check: each of the gateway's diagnostics, the latency and
+the last block of each endpoint, the tokens accepted, the exact balance. They come from
+the same answers, so it asks the gateway nothing more. With --json they are in "details".
+
+.PP
 Exits 1 when a check failed, after printing the report; a warning alone exits 0.
 
 
 .SH OPTIONS
 \fB-c\fP, \fB--chain\fP=
 	Chain to check (default: the configured one): a slug (arc, base, …) or a chain id; the environment's gateway decides testnet vs mainnet
+
+.PP
+\fB-d\fP, \fB--details\fP[=false]
+	Show the figures behind every check, not only behind the ones that are not ok
 
 .PP
 \fB-h\fP, \fB--help\fP[=false]
@@ -78,6 +88,7 @@ Exits 1 when a check failed, after printing the report; a warning alone exits 0.
 .SH EXAMPLE
 .EX
   rail0 admin doctor
+  rail0 admin doctor --details
   rail0 admin doctor -p @merchant-key --chain arc
   rail0 admin doctor --json | jq '.checks[] | select(.status != "ok")'
 .EE

@@ -129,7 +129,9 @@ flight — check it with 'payouts get <id>', never send it again.`,
 		err = ui.RunAPIWithMessage(actionLabel("Sending payout…"), func() (any, error) {
 			p, err := client.Payouts.PrepareAndSubmit(ctx, req, privKey)
 			if err != nil {
-				return nil, payoutSignError(err)
+				if p, err = settlePayoutSubmit(ctx, client, err); err != nil {
+					return nil, err
+				}
 			}
 			sent = p
 			return submittedPayoutThenWait(ctx, client, p, &sent)
@@ -522,7 +524,9 @@ transfer.
 		err = ui.RunAPIWithMessage(actionLabel("Sending payout…"), func() (any, error) {
 			p, err := client.Payouts.SignAndSubmit(ctx, payout, privKey)
 			if err != nil {
-				return nil, payoutSignError(err)
+				if p, err = settlePayoutSubmit(ctx, client, err); err != nil {
+					return nil, err
+				}
 			}
 			sent = p
 			return submittedPayoutThenWait(ctx, client, p, &sent)
@@ -571,8 +575,9 @@ func payoutSubmitPrompt(ctx context.Context, p *rail0.Payout, signer string) str
 
 // addPayoutKeyFlags registers -p/--private-key (and the hidden --pk) for a payout
 // signing command. Not addSigningFlags: that also registers --idempotency-key, which
-// the payout routes do not take (one pending payout per destination already makes a
-// re-run replace or refuse, never duplicate).
+// the payout routes do not take. One pending payout per destination makes a re-run
+// replace or refuse the first only until that one is broadcast; after a submit whose
+// answer was lost it is settlePayoutSubmit that keeps a re-run from paying twice.
 func addPayoutKeyFlags(cmd *cobra.Command, key *string) {
 	cmd.Flags().StringVarP(key, "private-key", "p", "",
 		"The destination wallet's key: 0x hex, @name for an OS-keychain key ('rail0 keys add'), or RAIL0_PRIVATE_KEY")

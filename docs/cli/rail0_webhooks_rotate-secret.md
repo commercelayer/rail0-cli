@@ -6,11 +6,12 @@ Generate a new shared secret (returned once on the response)
 
 Issue a new shared secret for a webhook, returned once on the response.
 
-The old secret stops verifying immediately — there is no overlap window. Any
-delivery already in flight was signed with the old one, so a receiver that has
-not yet been updated will reject it and the delivery counts as failed, which
-feeds the circuit breaker. Update the receiver first where you can, or expect a
-short window of failures.
+For a while after the rotation (an hour, unless the gateway is set otherwise) every
+delivery carries two signatures: X-Rail0-Signature with the new secret and
+X-Rail0-Signature-Previous with the old one. A receiver that checks both keeps
+working while it is updated. One that checks only X-Rail0-Signature with the old
+secret rejects deliveries until it has the new one, and those count as failed,
+which feeds the circuit breaker.
 
 Rotate on suspected exposure, and after anyone who had the secret loses
 access.
@@ -41,7 +42,7 @@ rail0 webhooks rotate-secret <webhook_id> [flags]
       --base-url string   RAIL0 gateway base URL (env: RAIL0_BASE_URL)
       --debug             Print HTTP request/response details to stderr
       --json              Force plain (uncolored) JSON output (useful in scripts)
-      --pretty            Use the key-value/table view instead of JSON (terminal only)
+      --pretty            Readable view: tables and records (the default on a terminal)
   -q, --quiet             Print only the result's id/hash, one per line (useful in scripts)
 ```
 

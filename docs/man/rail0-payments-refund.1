@@ -58,7 +58,7 @@ Pass --private-key (-p): the CLI signs locally and broadcasts in one step.
 
 .PP
 \fB--idempotency-key\fP=""
-	Make a re-run safe: the same key returns the first transaction instead of opening a second
+	Make a re-run safe: the same key returns the first transaction instead of opening a second (default: a fresh one per run, shown when the outcome is unknown)
 
 .PP
 \fB--note\fP=""
@@ -103,7 +103,7 @@ Pass --private-key (-p): the CLI signs locally and broadcasts in one step.
 
 .PP
 \fB--pretty\fP[=false]
-	Use the key-value/table view instead of JSON (terminal only)
+	Readable view: tables and records (the default on a terminal)
 
 .PP
 \fB-q\fP, \fB--quiet\fP[=false]

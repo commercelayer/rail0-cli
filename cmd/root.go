@@ -33,7 +33,7 @@ var rootCmd = &cobra.Command{
 	// Runs before every subcommand's RunE (no subcommand defines its own
 	// PersistentPreRunE, which would shadow this one). See checkBaseURL (#62) and
 	// maybeOfferUpdate, the once-a-day release check for interactive sessions.
-	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		if agentMode() && (quietOut || prettyOut) {
 			return newUsageError("flag_conflict",
 				"--agent prints one JSON envelope per command; it cannot be combined with --quiet or --pretty")
@@ -44,7 +44,10 @@ var rootCmd = &cobra.Command{
 		}
 		// After checkBaseURL: a --chain slug is resolved against the gateway the
 		// command talks to (see chainRef).
-		return resolveChainFlags(cmd)
+		if err := resolveChainFlags(cmd); err != nil {
+			return err
+		}
+		return resolveLastPayment(cmd, args)
 	},
 	Long: `rail0 is a command-line interface for the RAIL0 stablecoin payment gateway.
 
@@ -156,7 +159,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&baseURL, "base-url", "", "RAIL0 gateway base URL (env: RAIL0_BASE_URL)")
 	rootCmd.PersistentFlags().BoolVar(&debug, "debug", false, "Print HTTP request/response details to stderr")
 	rootCmd.PersistentFlags().BoolVar(&jsonOut, "json", false, "Force plain (uncolored) JSON output (useful in scripts)")
-	rootCmd.PersistentFlags().BoolVar(&prettyOut, "pretty", false, "Use the key-value/table view instead of JSON (terminal only)")
+	rootCmd.PersistentFlags().BoolVar(&prettyOut, "pretty", false, "Readable view: tables and records (the default on a terminal)")
 	rootCmd.PersistentFlags().BoolVarP(&quietOut, "quiet", "q", false, "Print only the result's id/hash, one per line (useful in scripts)")
 	rootCmd.PersistentFlags().BoolVar(&agentFlag, "agent", false, "Agent mode: one JSON envelope on stdout, JSON events on stderr, no prompts (env: RAIL0_AGENT=1)")
 
@@ -336,15 +339,15 @@ func outputFlagMode() string {
 //
 // The flags stay authoritative and are never re-derived from config: a stored
 // `output: quiet` must not survive an explicit --pretty on the command line. Only
-// "auto" is a no-op, since that IS the built-in behaviour (colorized JSON on a
-// terminal, plain JSON when piped).
+// "auto" is a no-op, since that IS the built-in behaviour (the readable view on a
+// terminal, plain JSON when piped), and so is "pretty", the name of that view.
 func applyOutputMode() {
 	// Agent mode overrides every other output setting, flag or stored default; an
 	// explicit --quiet/--pretty beside it is refused in PersistentPreRunE.
 	ui.SetAgent(agentMode())
 	if agentMode() {
 		ui.SetJSON(true)
-		ui.SetPretty(false)
+		ui.SetColor(false)
 		ui.SetQuiet(false)
 		return
 	}
@@ -353,7 +356,7 @@ func applyOutputMode() {
 		mode = configuredDefault("output")
 	}
 	ui.SetJSON(mode == "json")
-	ui.SetPretty(mode == "pretty")
+	ui.SetColor(mode == "color")
 	ui.SetQuiet(mode == "quiet")
 }
 
@@ -454,6 +457,9 @@ func ensureSession(ctx context.Context, client *rail0.Client, keyHex, addr strin
 	if authResp.Admin && agentMode() {
 		return refuseOperatorSignIn(ctx, client)
 	}
+	if strings.TrimSpace(authResp.Token) == "" {
+		return errNoSessionToken
+	}
 	signedInAs[client] = addr
 	// Persist ONLY when this is the machine's session for this gateway. When a
 	// different live session is already stored, the sign-in we just did serves
@@ -469,7 +475,12 @@ func ensureSession(ctx context.Context, client *rail0.Client, keyHex, addr strin
 		return nil
 	}
 	if err := token.Save(baseURL, authResp.Token); err != nil {
-		return err
+		// The client is signed in all the same, so the command goes on: failing here
+		// stopped every signing command where nothing can be written (cron with no HOME, a
+		// read-only container), each attempt leaving one more session on the gateway.
+		ui.Notice("signed_in", map[string]any{"address": addr, "stored": false},
+			fmt.Sprintf("Signed in as %s for this command only (the session could not be saved: %v)", addr, err))
+		return nil
 	}
 	rememberSessionRole(baseURL, authResp.Token, authResp.Admin)
 	// The stored session was replaced: a write-mode token of the previous one is no

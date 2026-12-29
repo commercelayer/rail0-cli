@@ -14,6 +14,11 @@ receiver that uses both can deduplicate.
 Without --after the list starts from the oldest event kept, or from --since. Events are
 kept 30 days and appear about two seconds after they happen.
 
+--follow keeps running and prints each event as it happens, one per line, until Ctrl-C.
+It starts from now unless --after or --since says otherwise, and on the way out prints the
+--after that goes on from there. Piped or with --json each line is one event as JSON. Not
+in agent mode, where a command prints one result and ends: poll with --after.
+
 Requires a login ('rail0 auth login') by a wallet that belongs to an account.
 
 ```
@@ -26,12 +31,15 @@ rail0 events list [flags]
   rail0 events list --since 2026-12-01T00:00:00Z --pretty
   rail0 events list --after 01a0f3c2-…                      # what came after it
   rail0 events list --topic payments.captured,payments.refunded --per-page 100
+  rail0 events list --follow                                # as they happen
+  rail0 events list --follow --json | jq -r .topic
 ```
 
 ### Options
 
 ```
       --after string    Id of the last event already handled: the page starts right after it
+  -f, --follow          Keep running and print each event as it happens, until Ctrl-C
   -h, --help            help for list
       --per-page int    Events per page (at most 100)
       --since string    Only events recorded at/after this ISO-8601 time (for a first call)
@@ -45,7 +53,7 @@ rail0 events list [flags]
       --base-url string   RAIL0 gateway base URL (env: RAIL0_BASE_URL)
       --debug             Print HTTP request/response details to stderr
       --json              Force plain (uncolored) JSON output (useful in scripts)
-      --pretty            Use the key-value/table view instead of JSON (terminal only)
+      --pretty            Readable view: tables and records (the default on a terminal)
   -q, --quiet             Print only the result's id/hash, one per line (useful in scripts)
 ```
 

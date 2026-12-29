@@ -34,7 +34,7 @@ Use 'rail0 <command> --help' for detailed usage of any command.
       --debug             Print HTTP request/response details to stderr
   -h, --help              help for rail0
       --json              Force plain (uncolored) JSON output (useful in scripts)
-      --pretty            Use the key-value/table view instead of JSON (terminal only)
+      --pretty            Readable view: tables and records (the default on a terminal)
   -q, --quiet             Print only the result's id/hash, one per line (useful in scripts)
 ```
 

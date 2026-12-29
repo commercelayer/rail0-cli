@@ -46,6 +46,7 @@ rail0 payments list [flags]
   rail0 payments list --sort -created_at
   rail0 payments list --status authorized --mode charge
   rail0 payments list --status authorized,partially_captured
+  rail0 payments list --status authorized,partially_captured --sort authorization_expiry   # still to capture, the soonest to lapse first
   rail0 payments list --chain arc --disputed
   rail0 payments list --all --csv > payments.csv          # every matching payment, as CSV
   rail0 payments list --chain arc --token 0x3600… --min-amount 1.00 --created-from 2026-01-01T00:00:00Z
@@ -72,8 +73,8 @@ rail0 payments list [flags]
       --mode string                Filter by mode (authorize or charge)
       --operation string           Only payments with at least one transaction of this operation (e.g. dispute, refund)
       --page int                   Page number (1-based)
-      --payee string               Filter by payee address
-      --payer string               Filter by payer address
+      --payee string               Filter by payee: a 0x address, or @name from 'rail0 aliases'
+      --payer string               Filter by payer: a 0x address, or @name from 'rail0 aliases'
       --per-page int               Results per page
       --rail0-id string            Filter by the logical on-chain payment id (0x…)
       --reference string           Filter by the payment's identifier in the merchant's own system (exact)
@@ -81,7 +82,7 @@ rail0 payments list [flags]
       --scope string               mine (default): your wallet's payments; all: every payment on the gateway (admin only)
       --sort string                Sort fields (e.g. -created_at,amount)
       --status strings             Filter by payment status; repeat or comma-separate for any of several (e.g. authorized,partially_captured)
-      --token string               Filter by token address
+      --token string               Filter by token contract address ('rail0 tokens' lists them)
 ```
 
 ### Options inherited from parent commands
@@ -91,7 +92,7 @@ rail0 payments list [flags]
       --base-url string   RAIL0 gateway base URL (env: RAIL0_BASE_URL)
       --debug             Print HTTP request/response details to stderr
       --json              Force plain (uncolored) JSON output (useful in scripts)
-      --pretty            Use the key-value/table view instead of JSON (terminal only)
+      --pretty            Readable view: tables and records (the default on a terminal)
   -q, --quiet             Print only the result's id/hash, one per line (useful in scripts)
 ```
 

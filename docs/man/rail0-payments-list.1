@@ -109,11 +109,11 @@ decimals.
 
 .PP
 \fB--payee\fP=""
-	Filter by payee address
+	Filter by payee: a 0x address, or @name from 'rail0 aliases'
 
 .PP
 \fB--payer\fP=""
-	Filter by payer address
+	Filter by payer: a 0x address, or @name from 'rail0 aliases'
 
 .PP
 \fB--per-page\fP=0
@@ -145,7 +145,7 @@ decimals.
 
 .PP
 \fB--token\fP=""
-	Filter by token address
+	Filter by token contract address ('rail0 tokens' lists them)
 
 
 .SH OPTIONS INHERITED FROM PARENT COMMANDS
@@ -166,7 +166,7 @@ decimals.
 
 .PP
 \fB--pretty\fP[=false]
-	Use the key-value/table view instead of JSON (terminal only)
+	Readable view: tables and records (the default on a terminal)
 
 .PP
 \fB-q\fP, \fB--quiet\fP[=false]
@@ -179,6 +179,7 @@ decimals.
   rail0 payments list --sort -created_at
   rail0 payments list --status authorized --mode charge
   rail0 payments list --status authorized,partially_captured
+  rail0 payments list --status authorized,partially_captured --sort authorization_expiry   # still to capture, the soonest to lapse first
   rail0 payments list --chain arc --disputed
   rail0 payments list --all --csv > payments.csv          # every matching payment, as CSV
   rail0 payments list --chain arc --token 0x3600… --min-amount 1.00 --created-from 2026-01-01T00:00:00Z

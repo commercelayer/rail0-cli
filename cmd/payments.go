@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -245,6 +246,7 @@ decimals.`,
   rail0 payments list --sort -created_at
   rail0 payments list --status authorized --mode charge
   rail0 payments list --status authorized,partially_captured
+  rail0 payments list --status authorized,partially_captured --sort authorization_expiry   # still to capture, the soonest to lapse first
   rail0 payments list --chain arc --disputed
   rail0 payments list --all --csv > payments.csv          # every matching payment, as CSV
   rail0 payments list --chain arc --token 0x3600… --min-amount 1.00 --created-from 2026-01-01T00:00:00Z
@@ -257,6 +259,17 @@ decimals.`,
 		statuses, err := statusFilterValues("--status", paymentsListStatuses, paymentStatuses)
 		if err != nil {
 			return err
+		}
+		// @name resolves like on every address flag, and anything that is not an address is
+		// refused: the gateway compares these as plain text, so an unresolved alias or a
+		// token symbol matched nothing and read as "no payments".
+		for _, f := range []struct {
+			name string
+			dst  *string
+		}{{"payer", &paymentsListPayer}, {"payee", &paymentsListPayee}, {"token", &paymentsListToken}} {
+			if *f.dst, err = addressFilter(f.name, *f.dst); err != nil {
+				return err
+			}
 		}
 		// The gateway filters in base units; these flags now take decimals like every
 		// other --amount in the CLI, so they are converted here.
@@ -481,7 +494,12 @@ them: '--status submitting,submitted' is what is on its way to the chain.`,
 				return nil, err
 			}
 			// amount_human beside each raw amount, like every payment view.
-			return paged(table(humanizeTransactions(ctx, client, id, resp.Data), transactionColumns), resp.Meta), nil
+			rows := humanizeTransactions(ctx, client, id, resp.Data)
+			columns := transactionColumns
+			if len(rows) > 0 && rows[0].chainID != 0 {
+				columns = append(slices.Clone(transactionColumns), explorerColumn(rows[0].chainID, "transaction_hash"))
+			}
+			return paged(table(rows, columns), resp.Meta), nil
 		})
 	},
 }
@@ -567,7 +585,7 @@ chain/token defaults: set "mode": "charge" in the file rather than passing -C.`,
 			}
 			created, err := client.Payments.Create(ctx, req, idemKey)
 			if err != nil {
-				return nil, err
+				return nil, createOutcomeError(idemKey, err)
 			}
 			// Check the payment AND its authorization against what was ASKED FOR
 			// before signing. Everything on the right-hand side here came from the
@@ -578,6 +596,8 @@ chain/token defaults: set "mode": "charge" in the file rather than passing -C.`,
 			if err := checkCreatedPayment(created, req, wantUnits); err != nil {
 				return nil, err
 			}
+			// Before the signature: when that step fails, 'payments sign @last' finishes it.
+			rememberPayment(string(created.Rail0Id))
 			// A re-run with the same --idempotency-key after a create that DID go
 			// through: the gateway replays the original payment (200), which is
 			// already signed, so it carries no signing_payload — there is nothing left
@@ -616,8 +636,12 @@ chain/token defaults: set "mode": "charge" in the file rather than passing -C.`,
 			if err != nil {
 				return nil, err
 			}
-			return client.Payments.Sign(ctx, created.ID,
+			signed, err := client.Payments.Sign(ctx, created.ID,
 				rail0.PayerSignatureRequest{Signature: sig})
+			if err != nil {
+				return nil, signOutcomeError(created, idemKey, err)
+			}
+			return signed, nil
 		})
 	},
 }
@@ -731,7 +755,7 @@ func addSigningFlags(cmd *cobra.Command, privateKey *string) {
 	cmd.Flags().StringVar(privateKey, "pk", "", "Alias for --private-key")
 	_ = cmd.Flags().MarkHidden("pk")
 	cmd.Flags().StringVar(&idempotencyKey, "idempotency-key", "",
-		"Make a re-run safe: the same key returns the first transaction instead of opening a second")
+		"Make a re-run safe: the same key returns the first transaction instead of opening a second (default: a fresh one per run, shown when the outcome is unknown)")
 }
 
 // idempotencyKey is --idempotency-key, shared by every on-chain operation because
@@ -745,15 +769,16 @@ func addSigningFlags(cmd *cobra.Command, privateKey *string) {
 // moves twice. With a key it returns the first transaction and nothing moves.
 var idempotencyKey string
 
-// prepareOp routes a prepare through the SDK's keyed variant when --idempotency-key was
-// given, and through the plain one otherwise, so an un-keyed run is byte-for-byte what it
-// was. One helper rather than a branch at each call site: nine of them, and the one that
-// got it wrong would be the one nobody tested.
+// prepareOp prepares an operation under this run's idempotency key: the caller's, or one
+// minted for the run (operationKey says why a key always goes out). One helper rather
+// than a key at each call site: nine of them, and the one that got it wrong would be the
+// one nobody tested.
 func prepareOp(ctx context.Context, client *rail0.Client, id rail0.Bytes32, op string, req ...rail0.PrepareRequest) (*rail0.Transaction, error) {
-	if idempotencyKey != "" {
-		return client.Payments.PrepareWithKey(ctx, id, op, idempotencyKey, req...)
+	key, err := operationKey()
+	if err != nil {
+		return nil, err
 	}
-	return client.Payments.Prepare(ctx, id, op, req...)
+	return client.Payments.PrepareWithKey(ctx, id, op, key, req...)
 }
 
 // resolveSigningKey determines the private key to sign with.
@@ -1503,7 +1528,11 @@ Pass --private-key (-p): the CLI signs locally with the payer key and broadcasts
 			if err != nil {
 				return nil, err
 			}
-			prep, err := client.Payments.DisputePrepareWithKey(ctx, rail0Id, idempotencyKey, reason)
+			key, err := operationKey()
+			if err != nil {
+				return nil, err
+			}
+			prep, err := client.Payments.DisputePrepareWithKey(ctx, rail0Id, key, reason)
 			if err != nil {
 				return nil, err
 			}
@@ -1581,7 +1610,11 @@ Pass --private-key (-p): the CLI signs locally with the payer key and broadcasts
 			if err != nil {
 				return nil, err
 			}
-			prep, err := client.Payments.CloseDisputePrepareWithKey(ctx, rail0Id, idempotencyKey, reason)
+			key, err := operationKey()
+			if err != nil {
+				return nil, err
+			}
+			prep, err := client.Payments.CloseDisputePrepareWithKey(ctx, rail0Id, key, reason)
 			if err != nil {
 				return nil, err
 			}
@@ -1670,9 +1703,9 @@ func init() {
 	paymentsListCmd.Flags().StringSliceVar(&paymentsListStatuses, "status", nil,
 		"Filter by payment status; repeat or comma-separate for any of several (e.g. authorized,partially_captured)")
 	paymentsListCmd.Flags().StringVar(&paymentsListMode, "mode", "", "Filter by mode (authorize or charge)")
-	paymentsListCmd.Flags().StringVar(&paymentsListPayer, "payer", "", "Filter by payer address")
-	paymentsListCmd.Flags().StringVar(&paymentsListPayee, "payee", "", "Filter by payee address")
-	paymentsListCmd.Flags().StringVar(&paymentsListToken, "token", "", "Filter by token address")
+	paymentsListCmd.Flags().StringVar(&paymentsListPayer, "payer", "", "Filter by payer: a 0x address, or @name from 'rail0 aliases'")
+	paymentsListCmd.Flags().StringVar(&paymentsListPayee, "payee", "", "Filter by payee: a 0x address, or @name from 'rail0 aliases'")
+	paymentsListCmd.Flags().StringVar(&paymentsListToken, "token", "", "Filter by token contract address ('rail0 tokens' lists them)")
 	addChainFlag(paymentsListCmd, &paymentsListChainID, "", "Filter by chain")
 	paymentsListCmd.Flags().BoolVar(&paymentsListDisputed, "disputed", false, "Filter by whether an open dispute exists")
 	paymentsListCmd.Flags().StringVar(&paymentsListMinAmount, "min-amount", "",

@@ -13,7 +13,7 @@ import (
 	rail0 "github.com/commercelayer/rail0-go"
 )
 
-func TestPrepareOpSendsTheKeyOnlyWhenTheFlagIsSet(t *testing.T) {
+func TestPrepareOpAlwaysSendsAKey(t *testing.T) {
 	var seen http.Header
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = r.Header.Clone()
@@ -35,13 +35,23 @@ func TestPrepareOpSendsTheKeyOnlyWhenTheFlagIsSet(t *testing.T) {
 		t.Errorf("Idempotency-Key: got %q, want k-1", got)
 	}
 
-	// Flag unset: an un-keyed run must be byte-for-byte what it was before.
+	// Flag unset: a key of the run's own, the same for every prepare of the run (a refund
+	// makes two) and another one for the next run.
 	idempotencyKey = ""
-	if _, err := prepareOp(context.Background(), client, id, rail0.OpCapture, rail0.PrepareRequest{Amount: "1.00"}); err != nil {
-		t.Fatalf("prepareOp without key: %v", err)
+	sentKey := func() string {
+		if _, err := prepareOp(context.Background(), client, id, rail0.OpCapture, rail0.PrepareRequest{Amount: "1.00"}); err != nil {
+			t.Fatalf("prepareOp without key: %v", err)
+		}
+		return seen.Get("Idempotency-Key")
 	}
-	if got := seen.Get("Idempotency-Key"); got != "" {
-		t.Errorf("Idempotency-Key must be absent without the flag, got %q", got)
+	newRun(t)
+	first := sentKey()
+	if first == "" || sentKey() != first {
+		t.Errorf("one run must keep one key, got %q then %q", first, seen.Get("Idempotency-Key"))
+	}
+	newRun(t)
+	if got := sentKey(); got == "" || got == first {
+		t.Errorf("a new run must have its own key, got %q after %q", got, first)
 	}
 }
 

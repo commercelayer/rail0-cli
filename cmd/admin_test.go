@@ -528,7 +528,7 @@ func traceGateway(t *testing.T) (*operatorGateway, string) {
 			}}
 		case r.URL.Path == "/admin/event_callbacks":
 			return http.StatusOK, []any{map[string]any{
-				"id": "cb1", "topic": "payments.captured", "status": "failed", "response_code": 500,
+				"id": "cb1", "topic": "payments.captured", "status": "failed", "response_code": "500",
 				"payload": `{"large":"body"}`, "created_at": "2026-10-22T14:37:10.000Z",
 				"webhook": map[string]any{"id": "wh1", "name": "Shop", "account_id": "acc-2"},
 			}}
@@ -610,7 +610,7 @@ func TestAdminTraceTimeline(t *testing.T) {
 		t.Errorf("timeline =\n  %v\nwant\n  %v", got, want)
 	}
 	for _, r := range rows {
-		if r["kind"] == "delivery" && (r["code"] != float64(500) || r["detail"] != "Shop") {
+		if r["kind"] == "delivery" && (r["code"] != "500" || r["detail"] != "Shop") {
 			t.Errorf("delivery row = %v", r)
 		}
 	}

@@ -103,7 +103,7 @@ var configKeys = map[string]configKey{
 	"output": {
 		name:      "output",
 		env:       "RAIL0_OUTPUT",
-		desc:      "Default output mode: auto, json, pretty or quiet",
+		desc:      "Default output mode: auto, json, pretty, color (colorized JSON on a terminal) or quiet",
 		whenUnset: func() string { return "auto" },
 		validate:  validateOutputMode,
 	},
@@ -186,10 +186,10 @@ var tokenSymbolPattern = regexp.MustCompile(`^[A-Z0-9]{2,12}$`)
 
 func validateOutputMode(v string) error {
 	switch v {
-	case "auto", "json", "pretty", "quiet":
+	case "auto", "json", "pretty", "color", "quiet":
 		return nil
 	}
-	return usagef("output must be one of auto, json, pretty, quiet (got %q)", v)
+	return usagef("output must be one of auto, json, pretty, color, quiet (got %q)", v)
 }
 
 // validateBaseURL rejects a base URL the CLI must not talk to. Two rules:

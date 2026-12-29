@@ -152,10 +152,23 @@ type nextStepError struct {
 	err      error
 	steps    []string
 	inFlight bool
+	// idempotencyKey is the key a safe re-run must carry, when there is one.
+	idempotencyKey string
 }
 
 func (e *nextStepError) Error() string { return e.err.Error() }
 func (e *nextStepError) Unwrap() error { return e.err }
+
+// reportError is a failure whose answer is a report worth reading, such as the health of a
+// gateway that is down. Agent mode prints one line whatever happens, so the report goes in
+// that line, as "data" beside "error"; the other modes print it before failing.
+type reportError struct {
+	err    error
+	report any
+}
+
+func (e *reportError) Error() string { return e.err.Error() }
+func (e *reportError) Unwrap() error { return e.err }
 
 // cobraUsagePrefixes are the starts of the errors cobra and pflag return for a malformed
 // command line. They are plain errors, not types, so they are recognised by text; flag
@@ -214,10 +227,10 @@ func markUsageErrors(cmd *cobra.Command) {
 // ui.FatalAgent adds:
 //
 //	{"error":{"code","message","exit_code","http_status"?,"reason"?,"hint"?,
-//	          "retry_after_s"?,"retryable","in_flight"},"next_steps"?:[…]}
+//	          "retry_after_s"?,"retryable","in_flight","idempotency_key"?},"data"?:…,"next_steps"?:[…]}
 //
 // code is the gateway's machine code when the gateway answered, else one of this CLI's:
-// usage_error (or the usageError's own code), aborted, wait_timeout, network_error,
+// usage_error (or the usageError's own code), aborted, wait_timeout, outcome_unknown, network_error,
 // cli_error. message is the same text a person would read. retryable is true only where
 // running the identical command again is the right move: a 429, a gateway code that
 // says nothing was submitted, or a gateway that was never reached (neverReachedGateway).
@@ -252,12 +265,22 @@ func agentErrorPayload(cmd *cobra.Command, err error, code int) map[string]any {
 		}
 	}
 	out := map[string]any{"error": e}
+	var re *reportError
+	if errors.As(err, &re) {
+		out["data"] = re.report
+	}
 	var steps []string
 	var ns *nextStepError
 	if errors.As(err, &ns) {
 		steps = append(steps, ns.steps...)
 		if ns.inFlight {
-			e["in_flight"] = true
+			// Never both: what may be running must not be repeated as is, whatever the
+			// gateway's code says about requests in general.
+			e["in_flight"], e["retryable"] = true, false
+		}
+		if ns.idempotencyKey != "" {
+			// The identical command would run under another key: not the one to repeat.
+			e["idempotency_key"], e["retryable"] = ns.idempotencyKey, false
 		}
 	}
 	if code == 3 {
@@ -279,8 +302,13 @@ func agentErrorCode(err error, code int) string {
 	if errors.As(err, &se) && se.Code != "" {
 		return se.Code
 	}
+	// Before the gateway's code: that names why the answer was lost, not what the caller
+	// must do about it (http_status and hint still carry it).
+	if errors.Is(err, ErrOutcomeUnknown) {
+		return "outcome_unknown"
+	}
 	var apiErr *rail0.APIError
-	if errors.As(err, &apiErr) && apiErr.Code != "" {
+	if errors.As(err, &apiErr) && apiErr.Code != "" && apiErr.Code != rail0.CodeUnknownError {
 		return apiErr.Code
 	}
 	switch {

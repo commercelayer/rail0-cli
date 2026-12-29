@@ -10,7 +10,7 @@ import (
 // The page `rail0 open` builds: the admin's home, or a payment's page — the merchant's
 // or, with --console, the operator's — and a refusal for an id the page cannot answer.
 func TestAdminPageURL(t *testing.T) {
-	const base = "https://rail0-admin-staging.fly.dev"
+	const base = "https://app.stg.rail0.xyz"
 	rail0ID := "0x" + strings.Repeat("ab", 32)
 	uuid := "1b4e28ba-2fa1-41d2-883f-0016d3cca427"
 	cases := []struct {
@@ -46,7 +46,7 @@ func TestAdminURLResolution(t *testing.T) {
 	if err := (&config.Config{Environment: "staging"}).Save(); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := adminURL(); err != nil || got != "https://rail0-admin-staging.fly.dev" {
+	if got, err := adminURL(); err != nil || got != "https://app.stg.rail0.xyz" {
 		t.Errorf("staging: adminURL() = %q, %v", got, err)
 	}
 
@@ -65,12 +65,12 @@ func TestAdminURLResolution(t *testing.T) {
 }
 
 func TestValidateAdminURL(t *testing.T) {
-	for _, ok := range []string{"http://localhost:3000", "https://rail0-admin-staging.fly.dev"} {
+	for _, ok := range []string{"http://localhost:3000", "https://app.stg.rail0.xyz"} {
 		if err := validateAdminURL(ok); err != nil {
 			t.Errorf("validateAdminURL(%q) = %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "rail0-admin-staging.fly.dev", "javascript:alert(1)", "file:///etc"} {
+	for _, bad := range []string{"", "app.stg.rail0.xyz", "javascript:alert(1)", "file:///etc"} {
 		if err := validateAdminURL(bad); err == nil {
 			t.Errorf("validateAdminURL(%q) should fail", bad)
 		}

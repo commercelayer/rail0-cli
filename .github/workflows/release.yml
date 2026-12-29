@@ -56,7 +56,7 @@ jobs:
           echo "::error::releases run from main only (got ${GITHUB_REF})"
           exit 1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # history (the commit that set the version) and tags
 
@@ -165,7 +165,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.commit }}
           sparse-checkout: .github
@@ -224,13 +224,13 @@ jobs:
       COMMIT: ${{ needs.plan.outputs.commit }}
     steps:
       - name: Checkout rail0-cli at the release commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.commit }}
           fetch-depth: 0 # full history + tags for GoReleaser's previous-tag lookup
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: "1.26"
           # Latest 1.26.x patch, not whatever the runner has cached: the stdlib ships
@@ -279,7 +279,7 @@ jobs:
           [ "$(git rev-list -n 1 "$TAG")" = "$COMMIT" ] || { echo "::error::$TAG is not on $COMMIT"; exit 1; }
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
+        uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
           args: release --clean ${{ steps.notes.outputs.file && format('--release-notes={0}', steps.notes.outputs.file) || '' }}

@@ -39,7 +39,7 @@ rail0 payments dispute close <rail0Id> [flags]
 
 ```
   -h, --help                     help for close
-      --idempotency-key string   Make a re-run safe: the same key returns the first transaction instead of opening a second
+      --idempotency-key string   Make a re-run safe: the same key returns the first transaction instead of opening a second (default: a fresh one per run, shown when the outcome is unknown)
   -p, --private-key string       Caller's secp256k1 private key (0x-prefixed hex); signs and broadcasts in one step
       --reason string            Optional. Why the dispute is closed: a code from 'rail0 disputes reasons' (close list) or its bytes32; omit for no reason
       --timeout duration         Max time to wait when --wait is set; unset, 10× the chain's measured p90 settlement, kept within 5m–15m (default 15m0s)
@@ -54,7 +54,7 @@ rail0 payments dispute close <rail0Id> [flags]
       --base-url string   RAIL0 gateway base URL (env: RAIL0_BASE_URL)
       --debug             Print HTTP request/response details to stderr
       --json              Force plain (uncolored) JSON output (useful in scripts)
-      --pretty            Use the key-value/table view instead of JSON (terminal only)
+      --pretty            Readable view: tables and records (the default on a terminal)
   -q, --quiet             Print only the result's id/hash, one per line (useful in scripts)
 ```
 

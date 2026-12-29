@@ -329,12 +329,12 @@ func submitThenWait(ctx context.Context, client *rail0.Client, rail0Id string, c
 ) (any, error) {
 	res, err := submit()
 	if err != nil {
-		return nil, err
+		return nil, submitOutcomeError(rail0Id, op, err)
 	}
 	if !waitFlag {
 		return res, nil
 	}
-	return waitForOp(ctx, client, rail0Id, op, submittedTransactionID(res), true, waitTimeoutFor(chainID))
+	return waitForOp(ctx, client, rail0Id, chainID, op, submittedTransactionID(res), true, waitTimeoutFor(chainID))
 }
 
 // submittedTransactionID extracts the transaction id from a submit response. All
@@ -394,7 +394,7 @@ func resumeReplayed(ctx context.Context, client *rail0.Client, rail0Id string, c
 	}
 	// Polled at once (afterSubmit false): unlike a fresh submit, a replayed row may
 	// already be settled, and the first read is what finds that out.
-	return waitForOp(ctx, client, rail0Id, op, tx.ID, false, waitTimeoutFor(chainID))
+	return waitForOp(ctx, client, rail0Id, chainID, op, tx.ID, false, waitTimeoutFor(chainID))
 }
 
 // pollUntil is the one polling loop behind both --wait and `payments wait`. It
@@ -556,9 +556,10 @@ func terminalMismatchError(p *rail0.Payment, want string) error {
 // and the gateway hears of the outcome only once the chain calls the block settled, so a
 // read milliseconds later can only say "not yet". Skipping it saves one request per
 // wait; a failure is still seen one interval (2s) after it happens.
-func waitForOp(ctx context.Context, client *rail0.Client, rail0Id, op, txID string, afterSubmit bool,
-	timeout time.Duration,
+func waitForOp(ctx context.Context, client *rail0.Client, rail0Id string, chainID int, op, txID string,
+	afterSubmit bool, timeout time.Duration,
 ) (any, error) {
+	progress := newWaitReporter(chainID)
 	return pollUntil(ctx, timeout, fmt.Sprintf("rail0 payments wait %s", rail0Id), afterSubmit,
 		func(ctx context.Context) (any, bool, error) {
 			txs, err := client.Payments.Transactions(ctx, rail0Id, rail0.ListTransactionsParams{Operation: op})
@@ -566,6 +567,7 @@ func waitForOp(ctx context.Context, client *rail0.Client, rail0Id, op, txID stri
 				return nil, false, err
 			}
 			tx := pickWaitTarget(txs.Data, txID)
+			progress.follow(ctx, tx)
 			if tx == nil {
 				return nil, false, nil
 			}
@@ -703,12 +705,23 @@ chain has too few confirmed transactions to be measured. --timeout always wins.`
 			if p, err := client.Payments.Get(ctx, rail0Id); err == nil {
 				primed, timeout = p, waitTimeoutFor(p.ChainID)
 			}
+			var progress *waitReporter
 			getPayment := func(ctx context.Context) (*rail0.Payment, error) {
-				if p := primed; p != nil {
-					primed = nil
-					return p, nil
+				p := primed
+				primed = nil
+				if p == nil {
+					var err error
+					if p, err = client.Payments.Get(ctx, rail0Id); err != nil {
+						return nil, err
+					}
 				}
-				return client.Payments.Get(ctx, rail0Id)
+				if last := lastTransaction(p.Transactions); last != nil && anyInFlight([]rail0.Transaction{*last}) {
+					if progress == nil {
+						progress = newWaitReporter(p.ChainID)
+					}
+					progress.follow(ctx, last)
+				}
+				return p, nil
 			}
 			return pollUntil(ctx, timeout, fmt.Sprintf("rail0 payments get %s", rail0Id), false,
 				func(ctx context.Context) (any, bool, error) {

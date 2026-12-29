@@ -37,7 +37,7 @@ func TestEnvSwitchIsRememberedForEveryCommand(t *testing.T) {
 	if env := activeEnv(); env != "staging" {
 		t.Errorf("activeEnv after switch: %q", env)
 	}
-	if v, origin := effectiveSetting(configKeys["base-url"]); v != "https://rail0-gateway-staging.fly.dev" || origin != "staging default" {
+	if v, origin := effectiveSetting(configKeys["base-url"]); v != "https://api.stg.rail0.xyz" || origin != "staging default" {
 		t.Errorf("effective base-url after switch: %q (%s)", v, origin)
 	}
 	if v, origin := effectiveSetting(configKeys["chain"]); v != "arc" || origin != "staging default" {
@@ -253,7 +253,7 @@ func TestEnvironmentsKeepTheirOwnSettings(t *testing.T) {
 // file — so it must be refused before anything is written.
 func TestEnvSwitchRefusesWhileTheBaseURLIsOverridden(t *testing.T) {
 	isolate(t)
-	t.Setenv("RAIL0_BASE_URL", "https://rail0-gateway-staging.fly.dev")
+	t.Setenv("RAIL0_BASE_URL", "https://api.stg.rail0.xyz")
 
 	err := switchEnv("development", false)
 	if err == nil || !strings.Contains(err.Error(), "RAIL0_BASE_URL") {
@@ -275,7 +275,7 @@ func TestEnvSwitchRefusesWhileTheBaseURLIsOverridden(t *testing.T) {
 // The target's gateway is the one the user STORED for it, when there is one.
 func TestEnvSwitchRefusesWhileTheBaseURLFlagIsSet(t *testing.T) {
 	isolate(t)
-	baseURL = "https://rail0-gateway-staging.fly.dev"
+	baseURL = "https://api.stg.rail0.xyz"
 	t.Cleanup(func() { baseURL = "" })
 
 	err := switchEnv("development", false)
@@ -286,7 +286,7 @@ func TestEnvSwitchRefusesWhileTheBaseURLFlagIsSet(t *testing.T) {
 		t.Errorf("a refused switch must not write the config, got %q", cfg.Environment)
 	}
 	// The same URL, spelled with a trailing slash and upper case, names the target.
-	baseURL = "HTTPS://rail0-gateway-staging.fly.dev/"
+	baseURL = "HTTPS://api.stg.rail0.xyz/"
 	if err := switchEnv("staging", false); err != nil {
 		t.Errorf("an override naming the target (normalized) must be allowed: %v", err)
 	}

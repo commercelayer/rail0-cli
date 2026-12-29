@@ -385,10 +385,12 @@ const (
 // `created` (the test edits it to play a hostile or replaying gateway), and PUT
 // …/sign records that a signature was deposited.
 type createGateway struct {
-	mu       sync.Mutex
-	status   int
-	created  map[string]any
-	requests []string
+	mu     sync.Mutex
+	status int
+	// signStatus, when set, is what the signature deposit answers instead of 200.
+	signStatus int
+	created    map[string]any
+	requests   []string
 }
 
 func (g *createGateway) sent(methodPath string) int {
@@ -438,6 +440,10 @@ func newCreateGateway(t *testing.T) *createGateway {
 			w.WriteHeader(g.status)
 			_ = json.NewEncoder(w).Encode(body)
 		case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/sign"):
+			if g.signStatus != 0 {
+				w.WriteHeader(g.signStatus)
+				return
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": "pay-new", "rail0_id": lcRail0ID, "status": "signed"})
 		default:
 			_, _ = w.Write([]byte(`[]`))

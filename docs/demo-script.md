@@ -39,7 +39,7 @@ echo "P2=$P2  P3=$P3"
 
 > Annota i due id. Se il terminale si chiude, li reimposti con `P2=0x…` e `P3=0x…`.
 
-- [ ] Admin aperto e loggato su <https://rail0-admin-staging.fly.dev> (wallet `payee` in MetaMask)
+- [ ] Admin aperto e loggato su <https://app.stg.rail0.xyz> (wallet `payee` in MetaMask)
 - [ ] <https://webhook.site> aperto, URL copiato
 
 ---

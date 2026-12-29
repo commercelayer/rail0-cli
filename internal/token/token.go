@@ -22,6 +22,7 @@ package token
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,7 +137,13 @@ func SaveAndReport(baseURL, jwt string) (string, error) {
 // writeTokenFile is the one way a token reaches the disk: the session's and the
 // write-mode one alike, with the permissions and the atomic replace described on
 // SaveAndReport.
+//
+// A blank token is refused: it can only come from an answer that carried none, and
+// writing it would replace a live session with nothing.
 func writeTokenFile(path, jwt string) error {
+	if strings.TrimSpace(jwt) == "" {
+		return errors.New("the gateway returned no session token — nothing was saved")
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err

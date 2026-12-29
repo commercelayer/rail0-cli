@@ -93,7 +93,7 @@ func tokenSymbol(ctx context.Context, chainID int, address string) string {
 	if chainID == 0 || address == "" {
 		return ""
 	}
-	tokens, err := tokenCatalog(ctx)
+	tokens, err := rowTokenCatalog(ctx)
 	if err != nil {
 		return ""
 	}

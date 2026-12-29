@@ -38,8 +38,8 @@ var environments = []environment{
 		"token":     "USDC",
 	}},
 	{name: "staging", defaults: map[string]string{
-		"base-url":  "https://rail0-gateway-staging.fly.dev",
-		"admin-url": "https://rail0-admin-staging.fly.dev",
+		"base-url":  "https://api.stg.rail0.xyz",
+		"admin-url": "https://app.stg.rail0.xyz",
 		"chain":     "arc",
 		"token":     "USDC",
 	}},

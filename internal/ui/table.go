@@ -11,9 +11,9 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-// The --pretty view: a table for a list, key-value rows for one record. It is the view
-// for a person at a terminal and nothing else reads it — --json, --quiet, a pipe and
-// agent mode all print the result itself — so it is free to choose, shorten and drop,
+// The readable view: a table for a list, key-value rows for one record. It is what a
+// terminal shows by default (and with --pretty), for a person, and nothing else reads it — --json, --quiet, a pipe
+// and agent mode all print the result itself — so it is free to choose, shorten and drop,
 // which the other views must never do.
 
 // Column is one column of a list's --pretty table.
@@ -37,6 +37,9 @@ type Column struct {
 	// Max is the longest cell in characters; a longer one is cut and ends in "…". Zero
 	// means no limit.
 	Max int
+	// Dropped is the note printed when the column does not fit, for one whose content is
+	// not a field --json would show either.
+	Dropped string
 }
 
 func (c Column) title() string {
@@ -54,7 +57,7 @@ func (c Column) cell(row map[string]any) string {
 	} else {
 		s = cellStr(row[c.Field])
 	}
-	return cut(oneLine(s), c.Max)
+	return cut(printable(oneLine(s)), c.Max)
 }
 
 // Table is a list result together with the columns its --pretty table shows. A command
@@ -128,9 +131,18 @@ func printPretty(v any, columns []Column) error {
 		return fmt.Errorf("marshal output: %w", err)
 	}
 
+	if r := describe(v); r != nil {
+		printRecord(r)
+		return nil
+	}
+
 	// Try array first.
 	var arr []any
-	if json.Unmarshal(b, &arr) == nil && len(arr) > 0 {
+	if json.Unmarshal(b, &arr) == nil && arr != nil {
+		if len(arr) == 0 {
+			fmt.Println(NullStyle.Render("  nothing to show"))
+			return nil
+		}
 		fmt.Println()
 		notShown := printTable(arr, columns)
 		fmt.Println()
@@ -186,6 +198,10 @@ func printTable(arr []any, cols []Column) []string {
 
 	shown := fitColumns(cols, widths, terminalWidth())
 	for _, c := range cols[shown:] {
+		if c.Dropped != "" {
+			fmt.Fprintln(os.Stderr, NullStyle.Render("  "+c.Dropped))
+			continue
+		}
 		notShown = append(notShown, strings.ToLower(c.title()))
 	}
 
@@ -462,7 +478,7 @@ func printMap(m map[string]any, indent int) {
 					printMap(sub, indent+4)
 					fmt.Println()
 				} else {
-					fmt.Printf("%s    %s\n", indentStr, StringStyle.Render(cellStr(item)))
+					fmt.Printf("%s    %s\n", indentStr, StringStyle.Render(printable(cellStr(item))))
 				}
 			}
 		case bool:
@@ -488,6 +504,7 @@ func printMap(m map[string]any, indent int) {
 // colorized-JSON renderers); 0x-prefixed values use HexStyle; everything else
 // uses the plain string colour.
 func renderPlainStr(key, s string) string {
+	s = printable(s)
 	switch {
 	case key == "status":
 		return StatusStyle(s).Render(s)

@@ -1739,6 +1739,7 @@ millionth of a USDC and matched everything.
 rail0 payments list
 rail0 payments list --sort -created_at
 rail0 payments list --status authorized,partially_captured
+rail0 payments list --status authorized,partially_captured --sort authorization_expiry   # still to capture, the soonest to lapse first
 rail0 payments list --chain arc --disputed
 rail0 payments list --chain arc --token 0x3600… --min-amount 1.00
 rail0 payments list --operation refund --created-from 2026-09-01T00:00:00Z

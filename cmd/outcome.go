@@ -47,6 +47,10 @@ func outcomeUnknown(cause error, format string, args ...any) error {
 // left (a timeout, a lost or unreadable answer, a 5xx from the gateway or from a proxy in
 // front of it) says nothing either way.
 func mayHaveLanded(err error) bool {
+	// Answered with a redirect, which a write does not follow: it was not carried out.
+	if errors.Is(err, rail0.ErrRedirectRefused) {
+		return false
+	}
 	var apiErr *rail0.APIError
 	if errors.As(err, &apiErr) && apiErr.Status != 0 {
 		return apiErr.Status >= 500

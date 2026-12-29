@@ -8,6 +8,7 @@ package cmd
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -165,6 +166,7 @@ func TestMayHaveLanded(t *testing.T) {
 		{"500", &rail0.APIError{Status: 500}, true},
 		{"502 quoting a refused RPC connection", &rail0.APIError{Status: 502, Detail: "connection refused"}, true},
 		{"cut", io.ErrUnexpectedEOF, true},
+		{"refused redirect", fmt.Errorf("post: %w", rail0.ErrRedirectRefused), false},
 		{"never connected", errors.New("dial tcp: connection refused"), false},
 	} {
 		if got := mayHaveLanded(tc.err); got != tc.want {

@@ -109,6 +109,14 @@ func TestAgentErrorPayloadForAGatewayRejection(t *testing.T) {
 	}
 }
 
+// An answer without a code of its own (a proxy's page) is named by its status.
+func TestAgentErrorCodeOfAnAnswerWithoutCode(t *testing.T) {
+	err := &rail0.APIError{Status: 502, Code: rail0.CodeUnknownError}
+	if e := agentErrorPayload(nil, err, exitCode(err))["error"].(map[string]any); e["code"] != "http_502" {
+		t.Errorf("code = %v, want http_502", e["code"])
+	}
+}
+
 func TestAgentErrorPayloadRetryable(t *testing.T) {
 	limited := &rail0.APIError{Status: 429, Code: "rate_limited", RetryAfter: 30 * time.Second}
 	e := agentErrorPayload(nil, limited, exitCode(limited))["error"].(map[string]any)

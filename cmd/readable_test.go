@@ -185,7 +185,7 @@ func TestOpenTxPrintsTheExplorerPage(t *testing.T) {
 	g := newRecordingGateway(t)
 	seedChains(t, rail0.Blockchain{ChainID: 7, ExplorerURL: "https://scan.example"})
 	g.respond = func(*http.Request) any {
-		return map[string]any{"rail0_id": lcRail0ID, "chain_id": 7, "transactions": []any{
+		return map[string]any{"id": "p1", "rail0_id": lcRail0ID, "chain_id": 7, "transactions": []any{
 			map[string]any{"operation": "authorize", "created_at": "2026-12-28T10:00:00Z", "transaction_hash": testTxHash},
 			map[string]any{"operation": "capture", "created_at": "2026-12-28T10:05:00Z"}, // prepared, never sent
 		}}

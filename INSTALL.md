@@ -45,7 +45,7 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 
 Optional variables:
 
-- `RAIL0_VERSION=1.9.1` installs a given release.
+- `RAIL0_VERSION=1.14.0` installs a given release.
 - `RAIL0_INSTALL_DIR=/somewhere/bin` changes the destination.
 
 ### Manual download
@@ -97,7 +97,7 @@ The binary is static (no glibc needed), so it runs on Alpine as well.
 
 ```sh
 arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-version=1.9.1   # the release to install
+version=1.14.0   # the release to install
 base=https://github.com/commercelayer/rail0-cli/releases/download/v$version
 curl -fsSLO "$base/rail0_${version}_linux_${arch}.tar.gz"
 curl -fsSLO "$base/checksums.txt"

@@ -577,6 +577,12 @@ The list commands (`payments list`, `payments transactions`, `payments disputes`
 `--per-page`; `payments list` also accepts `--all` to walk every page and return the
 full set. A terminal shows a note under a page that is not the last one (`page 1 of 3, 70 in all — next: --page 2`); `--json` prints the array alone; [agent mode](#agent-mode---agent) carries the same facts as `"page"` beside `"data"`. [`events list`](#events) is paged by cursor instead: `--after`, no total, and `"next_cursor"` in agent mode.
 
+> **Which gateway.** The production gateway (`https://api.rail0.xyz`, the default) is **not open
+> yet**: its address does not answer. To try the CLI today use the test gateway, on
+> Arc Testnet with test funds only: `rail0 config set base-url https://api.stg.rail0.xyz`, or
+> `RAIL0_BASE_URL`. Its API reference is an OpenAPI schema:
+> <https://api.stg.rail0.xyz/openapi.json>.
+
 Minimal setup:
 
 ```sh
@@ -990,7 +996,7 @@ Either form needs the same authorization: the gateway serves a payment only to i
 
 ### Authentication
 
-Every `/payments` operation requires a SIWE session (the gateway rejects anonymous writes and binds a created payment to the payer). **Every signing command signs in automatically as its own key** — `payments create`/`sign` with the payer key, the action commands with their `-p` key — so none of them needs a prior login (see [Payer — `payments create`](#payer--payments-create)). The commands that take no key (the payment reads, `payments redrive`, and the account views) use the session stored by `auth login`; for a payment read it must be the payer's or the payee's.
+Every `/payments` operation requires a SIWE session (the gateway rejects anonymous writes and binds a created payment to the payer). **Every signing command signs in automatically as its own key** — `payments create`/`sign` with the payer key, the action commands with their `-p` key — so none of them needs a prior login (see [Payer — `payments create`](#payer--payments-create--payments-sign)). The commands that take no key (the payment reads, `payments redrive`, and the account views) use the session stored by `auth login`; for a payment read it must be the payer's or the payee's.
 
 #### `auth login`
 

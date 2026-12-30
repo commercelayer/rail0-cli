@@ -88,7 +88,7 @@ func TestTableDropsColumnsFromTheRight(t *testing.T) {
 	if len(notShown) != 1 || notShown[0] != "c" {
 		t.Errorf("notShown = %v, want [c]", notShown)
 	}
-	for _, l := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimRight(out, "\n"), "\n") {
 		if n := len([]rune(l)); n > 26 {
 			t.Errorf("line is %d wide on a 26-column terminal: %q", n, l)
 		}

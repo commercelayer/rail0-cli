@@ -188,7 +188,7 @@ func TestCliErrorCodesAreComplete(t *testing.T) {
 			t.Fatal(err)
 		}
 		inErrorCode := false
-		for _, line := range strings.Split(string(src), "\n") {
+		for line := range strings.SplitSeq(string(src), "\n") {
 			// `return "code"` counts only inside agentErrorCode, the one function whose
 			// string returns are error codes.
 			if strings.HasPrefix(line, "func agentErrorCode(") {

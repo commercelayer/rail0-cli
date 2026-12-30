@@ -8,6 +8,7 @@ package cmd
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -609,9 +610,7 @@ func newSignGateway(t *testing.T, payment map[string]any) *createGateway {
 		"token": lcToken, "decimals": 6, "amount": "1000000", "payer": payer,
 		"payee": lcCreatePayee, "rail0_contract": lcCreateContract,
 	}
-	for k, v := range payment {
-		base[k] = v
-	}
+	maps.Copy(base, payment)
 	g := &createGateway{created: base}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()

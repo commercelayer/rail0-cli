@@ -789,8 +789,8 @@ func prepareOp(ctx context.Context, client *rail0.Client, id rail0.Bytes32, op s
 func resolveSigningKey(explicitKey string) (string, error) {
 	if explicitKey != "" {
 		// "@name" resolves to a key saved in the OS keychain ('rail0 keys add').
-		if strings.HasPrefix(explicitKey, "@") {
-			return loadKey(strings.TrimPrefix(explicitKey, "@"))
+		if after, ok := strings.CutPrefix(explicitKey, "@"); ok {
+			return loadKey(after)
 		}
 		return explicitKey, nil
 	}
@@ -833,8 +833,8 @@ func signingKeyOrPrompt(explicitKey string) (string, error) {
 	// Accept the same "@name" keychain reference as the --private-key flag, so the
 	// interactive prompt and the flag behave identically — a saved key can be used
 	// without pasting the raw secret.
-	if strings.HasPrefix(key, "@") {
-		return loadKey(strings.TrimPrefix(key, "@"))
+	if after, ok := strings.CutPrefix(key, "@"); ok {
+		return loadKey(after)
 	}
 	return key, nil
 }

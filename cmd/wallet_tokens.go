@@ -75,7 +75,7 @@ An upsert: a holding that was disabled is re-enabled rather than duplicated.
 		ctx := context.Background()
 		address := walletTokenToken
 		if !strings.HasPrefix(address, "0x") {
-			if address, _, _, err = lookupTokenAddress(ctx, chainID, walletTokenToken); err != nil {
+			if address, _, err = lookupTokenAddress(ctx, chainID, walletTokenToken); err != nil {
 				return err
 			}
 		}

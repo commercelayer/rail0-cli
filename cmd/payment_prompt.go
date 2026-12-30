@@ -20,8 +20,6 @@ type opFilter struct {
 	disputed *bool    // required disputed flag (nil = any)
 }
 
-func boolPointer(b bool) *bool { return &b }
-
 // `partially_refunded` appears below and is NOT dead, despite `payments get`'s help
 // describing it as "legacy; no longer produced". Both statements are true: no new
 // payment reaches that status (a partial refund leaves the status unchanged), but the
@@ -44,8 +42,8 @@ var opFilters = map[string]opFilter{
 	"release": {statuses: []string{"authorized", "expired", "partially_captured", "partially_refunded"}},
 	"refund":  {statuses: []string{"charged", "captured", "partially_captured", "partially_refunded"}},
 	// dispute opens a dispute (only when none is open); close resolves the open one.
-	"dispute":       {statuses: []string{"charged", "captured", "partially_captured", "partially_refunded"}, disputed: boolPointer(false)},
-	"close dispute": {disputed: boolPointer(true)},
+	"dispute":       {statuses: []string{"charged", "captured", "partially_captured", "partially_refunded"}, disputed: new(false)},
+	"close dispute": {disputed: new(true)},
 }
 
 // pickPaymentID resolves the payment an operation acts on. A positional argument

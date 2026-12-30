@@ -324,12 +324,7 @@ func TestPaymentStatusesMatchTheGatewayVocabulary(t *testing.T) {
 }
 
 func contains(list []string, want string) bool {
-	for _, s := range list {
-		if s == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, want)
 }
 
 // A `pending` row holds the wait open only when it is signed and waiting for its

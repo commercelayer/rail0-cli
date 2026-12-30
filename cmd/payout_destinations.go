@@ -265,7 +265,7 @@ the label (payout_destination_label_taken).`,
 		}
 		tokenAddress, symbol := tokenArg, ""
 		if !strings.HasPrefix(tokenArg, "0x") {
-			if tokenAddress, _, _, err = lookupTokenAddress(ctx, chainID, tokenArg); err != nil {
+			if tokenAddress, _, err = lookupTokenAddress(ctx, chainID, tokenArg); err != nil {
 				return err
 			}
 			symbol = strings.ToUpper(tokenArg)

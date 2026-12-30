@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/big"
 	"strings"
 	"testing"
@@ -31,9 +32,7 @@ func unsignedJSON(t *testing.T, overrides map[string]any) string {
 		"nonce":     7,
 		"gas_limit": 200000,
 	}
-	for k, v := range overrides {
-		fields[k] = v
-	}
+	maps.Copy(fields, overrides)
 	b, err := json.Marshal(fields)
 	if err != nil {
 		t.Fatal(err)

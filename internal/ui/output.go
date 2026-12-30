@@ -3,6 +3,7 @@ package ui
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"sort"
 	"strconv"
@@ -28,9 +29,6 @@ var (
 // prompt, no free text: everything a human-only view adds is gone, so a caller parses
 // both streams without guessing which kind of line it is reading.
 func SetAgent(on bool) { agentMode = on }
-
-// IsAgent reports whether agent mode is in effect.
-func IsAgent() bool { return agentMode }
 
 // SetJSON forces plain JSON output regardless of TTY state.
 func SetJSON(on bool) { jsonMode = on }
@@ -224,9 +222,7 @@ func Event(name string, fields map[string]any) {
 		return
 	}
 	ev := make(map[string]any, len(fields)+1)
-	for k, v := range fields {
-		ev[k] = v
-	}
+	maps.Copy(ev, fields)
 	ev["event"] = name
 	b, err := compactJSON(ev)
 	if err != nil {
@@ -253,9 +249,7 @@ func compactJSON(v any) ([]byte, error) {
 func Notice(name string, fields map[string]any, text string) {
 	if agentMode {
 		ev := make(map[string]any, len(fields)+1)
-		for k, v := range fields {
-			ev[k] = v
-		}
+		maps.Copy(ev, fields)
 		ev["message"] = strings.TrimSpace(text)
 		Event(name, ev)
 		return
@@ -385,9 +379,7 @@ func startSpinner(msg string) func() {
 
 	done := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		t := time.NewTicker(80 * time.Millisecond)
 		defer t.Stop()
 		for {
@@ -405,7 +397,7 @@ func startSpinner(msg string) func() {
 				spinner.mu.Unlock()
 			}
 		}
-	}()
+	})
 	return func() {
 		close(done)
 		wg.Wait()
@@ -684,9 +676,6 @@ func sortFields(names []string) {
 
 // PrintStyled is exported for testing.
 func PrintStyled(v any) error { return printStyled(v) }
-
-// Fatal prints a styled error to stderr and exits with code 1.
-func Fatal(err error) { FatalCode(err, 1) }
 
 // FatalCode prints a styled error to stderr and exits with the given code, so
 // scripts can distinguish error classes (auth vs not-found vs rejected vs …).

@@ -64,7 +64,7 @@ func wrapIndented(text string, indent, width int) string {
 	pad := strings.Repeat(" ", indent)
 	var lines []string
 	line := ""
-	for _, w := range strings.Fields(text) {
+	for w := range strings.FieldsSeq(text) {
 		if line != "" && len(pad)+len(line)+1+len(w) > width {
 			lines = append(lines, pad+line)
 			line = ""

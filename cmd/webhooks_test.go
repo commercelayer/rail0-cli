@@ -17,8 +17,8 @@ func TestParseBoolFlag(t *testing.T) {
 		wantErr bool
 	}{
 		{"", nil, false},
-		{"true", boolPtr(true), false},
-		{"false", boolPtr(false), false},
+		{"true", new(true), false},
+		{"false", new(false), false},
 		{"yes", nil, true},
 	}
 	for _, tc := range cases {
@@ -42,8 +42,6 @@ func TestParseBoolFlag(t *testing.T) {
 		}
 	}
 }
-
-func boolPtr(b bool) *bool { return &b }
 
 // `webhooks delete` and `webhooks rotate-secret` had no confirmation gate while
 // every sibling destructive command did (#67). These tests cover the gate itself,

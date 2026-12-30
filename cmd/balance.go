@@ -274,7 +274,7 @@ func readBalances(ctx context.Context, r *chainread.Reader, chain *rail0.Blockch
 			tokens = []rail0.Token{{Address: rail0.Address(addr), Symbol: "USDC", Decimals: 6, ChainID: chain.ChainID}}
 		}
 	case balanceToken != "" && !evmAddressPattern.MatchString(balanceToken):
-		addr, decimals, _, err := lookupTokenAddress(ctx, chain.ChainID, balanceToken)
+		addr, decimals, err := lookupTokenAddress(ctx, chain.ChainID, balanceToken)
 		if errors.Is(err, errNoTokensOnChain) {
 			// A balance read needs no gateway: the token's address works on any chain.
 			return nil, fmt.Errorf("%w, or pass the token's 0x address to --token", err)

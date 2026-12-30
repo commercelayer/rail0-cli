@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -222,12 +223,8 @@ func losePayoutSubmit(t *testing.T, g *payoutGateway, after map[string]any) {
 				return
 			}
 			out := map[string]any{}
-			for k, v := range g.prepared {
-				out[k] = v
-			}
-			for k, v := range after {
-				out[k] = v
-			}
+			maps.Copy(out, g.prepared)
+			maps.Copy(out, after)
 			_ = json.NewEncoder(w).Encode(out)
 			return
 		}

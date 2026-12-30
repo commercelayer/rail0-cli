@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -53,14 +55,10 @@ func (g *payoutGateway) pollsAfterSubmit(statuses []string, last map[string]any)
 	defer g.mu.Unlock()
 	for i, st := range statuses {
 		p := map[string]any{}
-		for k, v := range g.prepared {
-			p[k] = v
-		}
+		maps.Copy(p, g.prepared)
 		p["status"], p["signed"], p["transaction_hash"] = st, true, "0x"+strings.Repeat("ab", 32)
 		if i == len(statuses)-1 {
-			for k, v := range last {
-				p[k] = v
-			}
+			maps.Copy(p, last)
 		}
 		g.polls = append(g.polls, p)
 	}
@@ -88,12 +86,7 @@ func (g *payoutGateway) all() []string {
 func (g *payoutGateway) sent(methodPath string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	for _, r := range g.requests {
-		if r == methodPath {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(g.requests, methodPath)
 }
 
 func (g *payoutGateway) query(methodPath string) string {
@@ -164,9 +157,7 @@ func newPayoutGateway(t *testing.T) *payoutGateway {
 			_ = json.NewEncoder(w).Encode(reserves)
 		case r.URL.Path == "/payout_destinations/"+poDestID && r.Method == http.MethodDelete:
 			out := map[string]any{}
-			for k, v := range dest {
-				out[k] = v
-			}
+			maps.Copy(out, dest)
 			out["status"], out["deleted_at"] = "disabled", "2026-11-02T10:00:00Z"
 			_ = json.NewEncoder(w).Encode(out)
 		case r.URL.Path == "/payout_destinations/"+poDestID && r.Method == http.MethodGet:
@@ -183,9 +174,7 @@ func newPayoutGateway(t *testing.T) *payoutGateway {
 		case r.URL.Path == "/payouts/"+poID+"/submit", r.URL.Path == "/payouts/"+poID+"/resend":
 			w.WriteHeader(http.StatusAccepted)
 			out := map[string]any{}
-			for k, v := range prepared {
-				out[k] = v
-			}
+			maps.Copy(out, prepared)
 			out["status"], out["signed"], out["transaction_hash"] = "submitted", true, "0x"+strings.Repeat("ab", 32)
 			_ = json.NewEncoder(w).Encode(out)
 		default:

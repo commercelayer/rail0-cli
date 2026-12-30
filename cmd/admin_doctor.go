@@ -450,9 +450,7 @@ func probeEndpoints(ctx context.Context, chain *rail0.Blockchain) []endpointProb
 	out := make([]endpointProbe, len(chain.PublicRPCURLs))
 	var wg sync.WaitGroup
 	for i, u := range chain.PublicRPCURLs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			p := &out[i]
 			p.host = endpointHost(u)
 			reader, err := chainread.New([]string{u}, chainread.DefaultTimeout)
@@ -470,7 +468,7 @@ func probeEndpoints(ctx context.Context, chain *rail0.Blockchain) []endpointProb
 			case !id.IsInt64() || id.Int64() != int64(chain.ChainID):
 				p.problem = fmt.Sprintf("serves chain %s", id)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	return out

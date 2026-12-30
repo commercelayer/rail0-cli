@@ -81,30 +81,30 @@ func activeTokens(ctx context.Context, chainID int) ([]rail0.Token, error) {
 
 // lookupTokenAddress turns a token symbol into its address on chainID via
 // GET /tokens. It returns the resolved address, the token's decimals (for
-// precision checks), the symbols available on that chain (for a helpful error),
-// and an error when the symbol isn't listed. Shared by resolve() and the
+// precision checks), and an error naming the symbols available on that chain when
+// this one isn't listed. Shared by resolve() and the
 // interactive token validator so the symbol→address rule lives in one place.
 //
 // Filters to ACTIVE tokens: /tokens returns retired ones too (an existing
 // payment references its token forever and must stay resolvable), but this is
 // the create path — offering a retired symbol would only produce a 422 from the
 // gateway, and listing it among "available" symbols would be misleading.
-func lookupTokenAddress(ctx context.Context, chainID int, symbol string) (string, int, []string, error) {
+func lookupTokenAddress(ctx context.Context, chainID int, symbol string) (string, int, error) {
 	tokens, err := activeTokens(ctx, chainID)
 	if err != nil {
-		return "", 0, nil, fmt.Errorf("fetch tokens: %w", err)
+		return "", 0, fmt.Errorf("fetch tokens: %w", err)
 	}
 	syms := make([]string, 0, len(tokens))
 	for _, t := range tokens {
 		syms = append(syms, t.Symbol)
 		if strings.EqualFold(t.Symbol, symbol) {
-			return string(t.Address), t.Decimals, syms, nil
+			return string(t.Address), t.Decimals, nil
 		}
 	}
 	if len(syms) == 0 {
-		return "", 0, syms, fmt.Errorf("%w: %s — the gateway of this environment does not serve that chain (point --base-url at a gateway that does)", errNoTokensOnChain, chainLabel(chainID))
+		return "", 0, fmt.Errorf("%w: %s — the gateway of this environment does not serve that chain (point --base-url at a gateway that does)", errNoTokensOnChain, chainLabel(chainID))
 	}
-	return "", 0, syms, usagef("unknown token %q on %s — available: %s", symbol, chainLabel(chainID), strings.Join(syms, ", "))
+	return "", 0, usagef("unknown token %q on %s — available: %s", symbol, chainLabel(chainID), strings.Join(syms, ", "))
 }
 
 // errNoTokensOnChain: the current gateway lists no active token on the chain at all,
@@ -118,12 +118,12 @@ var errNoTokensOnChain = errors.New("no tokens listed on")
 // fail early with a clearer message once the token's decimals are known.
 func assertAmountPrecision(amount string, decimals int) error {
 	s := strings.TrimSpace(amount)
-	i := strings.IndexByte(s, '.')
-	if i < 0 {
+	_, after, ok := strings.Cut(s, ".")
+	if !ok {
 		return nil
 	}
 	// Trailing zeros carry no value: the gateway reads "10.50000000" as 10.5.
-	if frac := len(strings.TrimRight(s[i+1:], "0")); frac > decimals {
+	if frac := len(strings.TrimRight(after, "0")); frac > decimals {
 		return usagef("amount %q has %d decimal places, but the token supports at most %d", s, frac, decimals)
 	}
 	return nil
@@ -397,7 +397,7 @@ func (f *createPaymentFlags) assertTokenKnown() error {
 	if f.token == "" || f.chainID == 0 {
 		return nil
 	}
-	_, _, _, err := lookupTokenAddress(context.Background(), f.chainID, f.token)
+	_, _, err := lookupTokenAddress(context.Background(), f.chainID, f.token)
 	return err
 }
 
@@ -499,7 +499,7 @@ func (f *createPaymentFlags) buildInteractive() (rail0.CreatePaymentRequest, err
 					if cid == 0 {
 						return nil
 					}
-					_, _, _, err := lookupTokenAddress(context.Background(), cid, s)
+					_, _, err := lookupTokenAddress(context.Background(), cid, s)
 					return err
 				}))
 		case "amount":
@@ -578,7 +578,7 @@ func (f *createPaymentFlags) resolve() (rail0.CreatePaymentRequest, error) {
 	}
 
 	// Resolve token symbol → address on the selected chain.
-	tokenAddress, decimals, _, err := lookupTokenAddress(ctx, f.chainID, f.token)
+	tokenAddress, decimals, err := lookupTokenAddress(ctx, f.chainID, f.token)
 	if err != nil {
 		return rail0.CreatePaymentRequest{}, err
 	}
